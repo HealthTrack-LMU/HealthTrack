@@ -1,0 +1,15 @@
+{
+  "version": "3.0",
+  "defaultProvider": "jsdelivr",
+  "defaultDestination": "wwwroot/lib",
+  "libraries": [
+    {
+      "library": "chart.js@4.5.1",
+      "destination": "wwwroot/lib/chartjs",
+      "files": [
+        "dist/chart.umd.js",
+        "dist/chart.umd.js.map"
+      ]
+    }
+  ]
+}
