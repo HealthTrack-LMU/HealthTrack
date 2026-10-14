@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using HealthTrack.Data;
 using HealthTrack.Models;
+using HealthTrack.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
@@ -50,13 +51,16 @@ public sealed class TestLoggerProvider : ILoggerProvider
 public sealed class TestController : Controller
 {
     [HttpGet("throw")]
+    [AllowAnonymous]
     public IActionResult Throw() => throw new InvalidOperationException("secret detail 12345");
 
     // Renders the real home view inside the real layout at a path under a nav link, to test active-link highlighting.
     [HttpGet("/Progress/__test")]
+    [AllowAnonymous]
     public IActionResult UnderClientProgress() => View("~/Views/Home/Index.cshtml");
 
     [HttpGet("/Dashboard/Trainer/__test")]
+    [AllowAnonymous]
     public IActionResult UnderTrainerDashboard() => View("~/Views/Home/Index.cshtml");
 
     // Authentication foundation: one endpoint for any signed-in user, one for Administrators only.
@@ -69,7 +73,47 @@ public sealed class TestController : Controller
     public IActionResult AdminOnly() => Content("ok");
 
     [HttpGet("forbid")]
+    [AllowAnonymous]
     public IActionResult ForbidWithoutBody() => StatusCode(403);
+}
+
+/// <summary>Deliberately carries no authorization attribute: only the fallback policy can protect it (test-only).</summary>
+[Route("__test")]
+public sealed class FallbackProbeController : Controller
+{
+    [HttpGet("unmarked")]
+    public IActionResult Unmarked() => Content("ok");
+}
+
+/// <summary>Test-only endpoints that use the access-scope service the way a real controller must.</summary>
+[Route("__test/scope")]
+[Authorize]
+public sealed class ScopeProbeController(IAccessScopeService scope, ApplicationDbContext context) : Controller
+{
+    // Ignores any clientId in the request: the owner comes from the signed-in principal only.
+    [HttpGet("my-logs")]
+    public async Task<IActionResult> MyLogs(string? clientId) =>
+        Content((await scope.ScopeToCurrentUser(context.WorkoutLogs, l => l.ClientId).CountAsync()).ToString());
+
+    // A clientId from the request is only a candidate: it is checked, never trusted.
+    [HttpPost("client-logs")]
+    public async Task<IActionResult> ClientLogs([FromForm] string clientId)
+    {
+        if (!await scope.CanAccessClientAsync(clientId))
+        {
+            return Forbid();
+        }
+
+        return Content((await context.WorkoutLogs.CountAsync(l => l.ClientId == clientId)).ToString());
+    }
+
+    // Missing and forbidden ids must look identical.
+    [HttpGet("log/{id:int}")]
+    public async Task<IActionResult> Log(int id)
+    {
+        var log = await scope.ScopeToCurrentUser(context.WorkoutLogs, l => l.ClientId).FirstOrDefaultAsync(l => l.Id == id);
+        return log is null ? Forbid() : Content(log.ExerciseName);
+    }
 }
 
 /// <summary>Signs a request in as Client, Trainer or Administrator from the X-Test-Role header.</summary>
