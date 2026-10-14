@@ -1,8 +1,15 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@{
+    ViewData["Title"] = "Welcome";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<section class="intro-card card" aria-labelledby="intro-heading">
+    <h2 id="intro-heading">HealthTrack</h2>
+    <p class="muted">One secure place for clients, trainers and administrators to plan workouts and meals, log progress, and book appointments.</p>
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        <div class="intro-actions">
+            <a class="btn btn-primary" href="/Account/Login">Log in</a>
+            <a class="btn btn-secondary" href="/Account/Register">Register</a>
+        </div>
+    }
+</section>
