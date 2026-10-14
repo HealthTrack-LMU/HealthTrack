@@ -6,6 +6,7 @@ using HealthTrack.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -108,9 +109,16 @@ public sealed class HealthTrackFactory : WebApplicationFactory<Program>
 
     private readonly string _environment;
     private readonly string _connectionString;
+    private readonly bool _useTestAuthentication;
 
-    public HealthTrackFactory(string environment = "Development")
+    /// <param name="environment">Hosting environment name.</param>
+    /// <param name="useTestAuthentication">
+    /// true (default): the X-Test-Role header scheme is the default authenticate scheme. false: only the real Identity
+    /// cookie flow exists, for login, lockout and logout tests.
+    /// </param>
+    public HealthTrackFactory(string environment = "Development", bool useTestAuthentication = true)
     {
+        _useTestAuthentication = useTestAuthentication;
         try
         {
             using var probe = new SqlConnection($"{LocalDb};Database=master");
@@ -140,22 +148,58 @@ public sealed class HealthTrackFactory : WebApplicationFactory<Program>
         {
             services.AddControllersWithViews().AddApplicationPart(typeof(TestController).Assembly);
 
-            services.AddAuthentication()
-                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
-            services.PostConfigure<AuthenticationOptions>(o => o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+            if (_useTestAuthentication)
+            {
+                services.AddAuthentication()
+                    .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+                services.PostConfigure<AuthenticationOptions>(o => o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+            }
         });
     }
 
     /// <summary>Client that does not follow redirects, optionally signed in as one of the AppRoles.</summary>
     public HttpClient CreateTestClient(string? role = null)
     {
-        var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        // https base address: the Identity cookie is Secure, so the client's cookie jar only returns it over https.
+        var client = CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            BaseAddress = new Uri("https://localhost")
+        });
         if (role is not null)
         {
             client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, role);
         }
 
         return client;
+    }
+
+    /// <summary>Creates a user in one role through UserManager and returns the user id.</summary>
+    public async Task<string> CreateUserAsync(
+        string email, string password, string role, bool isActive = true, bool lockoutEnabled = true)
+    {
+        using var scope = Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = new ApplicationUser
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            FullName = $"Test {role}",
+            DateOfBirth = new DateOnly(1990, 1, 1),
+            Gender = "Other",
+            HeightCm = 170m,
+            PrivacyConsentAt = DateTime.UtcNow,
+            IsActive = isActive
+        };
+        Assert.IsTrue((await users.CreateAsync(user, password)).Succeeded);
+        Assert.IsTrue((await users.AddToRoleAsync(user, role)).Succeeded);
+        if (!lockoutEnabled)
+        {
+            await users.SetLockoutEnabledAsync(user, false);
+        }
+
+        return user.Id;
     }
 
     protected override void Dispose(bool disposing)
