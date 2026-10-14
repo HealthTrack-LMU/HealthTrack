@@ -1,0 +1,67 @@
+@model CreateStaffViewModel
+@{
+    ViewData["Title"] = "Create trainer or administrator";
+}
+
+<section class="auth-card card" aria-labelledby="staff-heading">
+    <div>
+        <h2 id="staff-heading">Create trainer or administrator</h2>
+        <p class="muted">Share the temporary password with the new user securely.</p>
+    </div>
+
+    <form asp-action="Create" method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="FullName" class="form-label"></label>
+                <input asp-for="FullName" class="form-control" maxlength="100" autocomplete="off" />
+                <span asp-validation-for="FullName" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email" class="form-control" autocomplete="off" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Role" class="form-label"></label>
+                <select asp-for="Role" class="form-select">
+                    <option value="@AppRoles.Trainer">Trainer</option>
+                    <option value="@AppRoles.Administrator">Administrator</option>
+                </select>
+                <span asp-validation-for="Role" class="text-danger"></span>
+            </div>
+            <div class="col-md-6" id="specialty-field" hidden="@(Model.Role != AppRoles.Trainer)">
+                <label asp-for="Specialty" class="form-label"></label>
+                <input asp-for="Specialty" class="form-control" maxlength="100" placeholder="e.g. Strength &amp; Conditioning"
+                       data-val="true"
+                       data-val-requiredwhen="Enter the trainer's specialty."
+                       data-val-requiredwhen-other="Role"
+                       data-val-requiredwhen-value="@AppRoles.Trainer" />
+                <span asp-validation-for="Specialty" class="text-danger"></span>
+            </div>
+            <div class="col-12">
+                <label asp-for="TemporaryPassword" class="form-label"></label>
+                <input asp-for="TemporaryPassword" class="form-control" value="" autocomplete="new-password" aria-describedby="password-hint" />
+                <span id="password-hint" class="form-text">Upper and lower case, a digit and a symbol; at least 8 characters.</span>
+                <span asp-validation-for="TemporaryPassword" class="text-danger d-block"></span>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary mt-3">Create account</button>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Show the Specialty field only for Trainers (the prototype does the same).
+        (function () {
+            var role = document.getElementById("Role");
+            var field = document.getElementById("specialty-field");
+            function sync() { field.hidden = role.value !== "@AppRoles.Trainer"; }
+            role.addEventListener("change", sync);
+            sync();
+        }());
+    </script>
+}
