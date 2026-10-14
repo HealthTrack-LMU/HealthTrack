@@ -1,0 +1,168 @@
+using System.Collections.Concurrent;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using HealthTrack.Data;
+using HealthTrack.Models;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace HealthTrack.Tests.Web;
+
+/// <summary>One captured log entry.</summary>
+public sealed record LogEntry(string Category, LogLevel Level, string Message, Exception? Exception);
+
+/// <summary>Logger provider that keeps every entry in memory so tests can assert on logging.</summary>
+public sealed class TestLoggerProvider : ILoggerProvider
+{
+    private readonly ConcurrentQueue<LogEntry> _entries = new();
+
+    public IReadOnlyCollection<LogEntry> Entries => _entries.ToArray();
+
+    public ILogger CreateLogger(string categoryName) => new CapturingLogger(categoryName, _entries);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class CapturingLogger(string category, ConcurrentQueue<LogEntry> sink) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            sink.Enqueue(new LogEntry(category, logLevel, formatter(state, exception), exception));
+    }
+}
+
+/// <summary>Test-only controller added through AddApplicationPart; it never ships with the app.</summary>
+[Route("__test")]
+public sealed class TestController : Controller
+{
+    [HttpGet("throw")]
+    public IActionResult Throw() => throw new InvalidOperationException("secret detail 12345");
+
+    // Renders the real home view inside the real layout at a path under a nav link, to test active-link highlighting.
+    [HttpGet("/Progress/__test")]
+    public IActionResult UnderClientProgress() => View("~/Views/Home/Index.cshtml");
+
+    [HttpGet("/Dashboard/Trainer/__test")]
+    public IActionResult UnderTrainerDashboard() => View("~/Views/Home/Index.cshtml");
+
+    [HttpGet("forbid")]
+    public IActionResult ForbidWithoutBody() => StatusCode(403);
+}
+
+/// <summary>Signs a request in as Client, Trainer or Administrator from the X-Test-Role header.</summary>
+public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string SchemeName = "Test";
+    public const string RoleHeader = "X-Test-Role";
+
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (!Request.Headers.TryGetValue(RoleHeader, out var role) || string.IsNullOrWhiteSpace(role))
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, $"test-{role}"),
+            new Claim(ClaimTypes.Name, $"{role.ToString().ToLowerInvariant()}@test.local"),
+            new Claim("FullName", $"Test {role}"),
+            new Claim(ClaimTypes.Role, role.ToString())
+        };
+        var identity = new ClaimsIdentity(claims, SchemeName);
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
+        return Task.FromResult(AuthenticateResult.Success(ticket));
+    }
+}
+
+/// <summary>
+/// Hosts the real application against a throwaway LocalDB database (HealthTrack_Tests_&lt;guid&gt;). Startup migrates and
+/// seeds it; it is deleted on dispose. Throws AssertInconclusiveException when LocalDB cannot be reached.
+/// </summary>
+public sealed class HealthTrackFactory : WebApplicationFactory<Program>
+{
+    private const string LocalDb = "Server=(localdb)\\MSSQLLocalDB;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=15";
+
+    private readonly string _environment;
+    private readonly string _connectionString;
+
+    public HealthTrackFactory(string environment = "Development")
+    {
+        try
+        {
+            using var probe = new SqlConnection($"{LocalDb};Database=master");
+            probe.Open();
+        }
+        catch (SqlException ex)
+        {
+            Assert.Inconclusive($"SQL Server LocalDB (localdb)\\MSSQLLocalDB is not reachable, so the web tests were skipped: {ex.Message}");
+        }
+
+        _environment = environment;
+        _connectionString = $"{LocalDb};Database=HealthTrack_Tests_{Guid.NewGuid():N};MultipleActiveResultSets=true";
+    }
+
+    public TestLoggerProvider Logs { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(_environment);
+
+        // UseSetting reaches the host configuration early enough for the value Program.cs reads before Build().
+        builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
+
+        builder.ConfigureLogging(logging => logging.AddProvider(Logs));
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddControllersWithViews().AddApplicationPart(typeof(TestController).Assembly);
+
+            services.AddAuthentication()
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+            services.PostConfigure<AuthenticationOptions>(o => o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+        });
+    }
+
+    /// <summary>Client that does not follow redirects, optionally signed in as one of the AppRoles.</summary>
+    public HttpClient CreateTestClient(string? role = null)
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        if (role is not null)
+        {
+            client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, role);
+        }
+
+        return client;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            try
+            {
+                using var scope = Services.CreateScope();
+                scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.EnsureDeleted();
+            }
+            catch (Exception)
+            {
+                // Best-effort cleanup; the database name is unique so a leftover cannot affect other runs.
+            }
+        }
+
+        base.Dispose(disposing);
+    }
+}
