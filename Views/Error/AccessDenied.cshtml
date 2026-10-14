@@ -1,0 +1,12 @@
+@{
+    ViewData["Title"] = "Access denied";
+}
+
+<section class="error-card card" aria-labelledby="error-heading">
+    <span class="error-icon error-icon-warning" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+    </span>
+    <h2 id="error-heading">You don't have access to this page</h2>
+    <p class="muted">Your account isn't allowed to open this page or this record. If you think this is a mistake, contact your administrator.</p>
+    <a class="btn btn-primary" href="@ViewData["HomeUrl"]">@ViewData["HomeLabel"]</a>
+</section>
