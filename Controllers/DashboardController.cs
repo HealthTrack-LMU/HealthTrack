@@ -11,6 +11,9 @@ public class DashboardController : Controller
     [Authorize(Roles = AppRoles.Client)]
     public IActionResult Client() => View();
 
+    // /Trainer/Dashboard is the URL the SRS 3.1 acceptance scenario uses; both reach this action. The canonical URL stays /Dashboard/Trainer (SRS 4.1).
+    [Route("Dashboard/Trainer")]
+    [Route("Trainer/Dashboard")]
     [Authorize(Roles = AppRoles.Trainer)]
     public IActionResult Trainer() => View();
 
