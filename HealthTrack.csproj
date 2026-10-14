@@ -8,6 +8,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The test project lives in a subfolder; keep its sources out of the web project's default globbing. -->
+    <Compile Remove="HealthTrack.Tests\**" />
+    <Content Remove="HealthTrack.Tests\**" />
+    <EmbeddedResource Remove="HealthTrack.Tests\**" />
+    <None Remove="HealthTrack.Tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.12">

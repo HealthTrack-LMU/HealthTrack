@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="HealthTrack.csproj" />
+  <Project Path="HealthTrack.Tests/HealthTrack.Tests.csproj" />
 </Solution>
