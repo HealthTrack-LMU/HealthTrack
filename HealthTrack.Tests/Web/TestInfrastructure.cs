@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using HealthTrack.Data;
 using HealthTrack.Models;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -56,6 +57,15 @@ public sealed class TestController : Controller
 
     [HttpGet("/Dashboard/Trainer/__test")]
     public IActionResult UnderTrainerDashboard() => View("~/Views/Home/Index.cshtml");
+
+    // Authentication foundation: one endpoint for any signed-in user, one for Administrators only.
+    [HttpGet("protected")]
+    [Authorize]
+    public IActionResult Protected() => Content("ok");
+
+    [HttpGet("admin-only")]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public IActionResult AdminOnly() => Content("ok");
 
     [HttpGet("forbid")]
     public IActionResult ForbidWithoutBody() => StatusCode(403);
