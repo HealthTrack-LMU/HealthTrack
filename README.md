@@ -40,6 +40,13 @@ HealthTrack is a role-based personal health and fitness web application built wi
    dotnet user-secrets set "<ENCRYPTION_KEY_CONFIG_NAME>" "<PLACEHOLDER_BASE64_256_BIT_KEY>" --project HealthTrack.csproj
    ```
 
+   Optional: create an extra Administrator at startup (both keys are required; if either is missing, no admin is created and a warning is logged):
+
+   ```bash
+   dotnet user-secrets set "SeedAdmin:Email" "<your-admin-email>" --project HealthTrack.csproj
+   dotnet user-secrets set "SeedAdmin:Password" "<a-strong-password>" --project HealthTrack.csproj
+   ```
+
    The configuration key name for the AES encryption key is not yet decided; replace `<ENCRYPTION_KEY_CONFIG_NAME>` once the `EncryptionService` subtask fixes it, and use a real random key, never the placeholder.
 
 5. The database is created for you: on startup the application applies the EF Core migrations and seeds the roles, demo accounts and sample data (safe to run repeatedly). To apply the migrations manually instead:
