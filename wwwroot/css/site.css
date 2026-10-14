@@ -261,3 +261,10 @@ a { color: var(--accent-ink); }
 .error-icon-info { background: var(--info-bg); color: var(--info); }
 
 code { color: var(--accent-ink); word-break: break-all; }
+
+/* ---------- Auth pages (Login, Register) ---------- */
+.auth-card { max-width: 640px; margin: 1rem auto; display: flex; flex-direction: column; gap: 1.1rem; box-shadow: var(--shadow-sm); }
+.auth-card-narrow { max-width: 420px; }
+.auth-card h2 { margin: 0; font-size: 1.4rem; }
+.auth-card .form-label { font-weight: 600; font-size: .84rem; }
+.auth-card .text-danger { font-size: .8rem; }
