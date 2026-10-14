@@ -16,8 +16,11 @@ public class AccountController(
     SignInManager<ApplicationUser> signInManager,
     ApplicationDbContext context,
     IAuditService audit,
+    IPasswordHasher<ApplicationUser> passwordHasher,
     ILogger<AccountController> logger) : Controller
 {
+    // Hash of a random password nobody knows, created once. Verifying against it costs the same as a real check.
+    private static string? _dummyHash;
     /// <summary>One message for every login failure so the page never reveals whether an email exists (REQ-FUNC-1.5).</summary>
     private const string GenericLoginError = "Invalid email or password.";
 
@@ -34,10 +37,11 @@ public class AccountController(
             return View(model);
         }
 
+        var email = model.Email.Trim();
         var user = new ApplicationUser
         {
-            UserName = model.Email,
-            Email = model.Email,
+            UserName = email,
+            Email = email,
             FullName = model.FullName.Trim(),
             DateOfBirth = model.DateOfBirth!.Value,
             Gender = model.Gender,
@@ -102,9 +106,15 @@ public class AccountController(
             return View(model);
         }
 
-        var user = await userManager.FindByEmailAsync(model.Email);
+        var user = await userManager.FindByEmailAsync(model.Email.Trim());
         if (user is null || !user.IsActive)
         {
+            // Do the same hashing work as a real attempt so timing does not reveal whether the email is registered
+            // (REQ-FUNC-1.5). A locked-out account still returns early below; that is an accepted limitation.
+            var dummy = LazyInitializer.EnsureInitialized(ref _dummyHash,
+                () => passwordHasher.HashPassword(new ApplicationUser(), Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))));
+            passwordHasher.VerifyHashedPassword(new ApplicationUser(), dummy, model.Password);
+
             await audit.LogAsync(user?.Id, "LoginFailed", user is null ? "Unknown account" : "Deactivated account");
             return Failed(model);
         }
