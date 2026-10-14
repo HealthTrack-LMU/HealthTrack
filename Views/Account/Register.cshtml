@@ -1,0 +1,77 @@
+@model RegisterViewModel
+@{
+    ViewData["Title"] = "Create account";
+}
+
+<section class="auth-card card" aria-labelledby="auth-heading">
+    <div>
+        <h2 id="auth-heading">Create your account</h2>
+        <p class="muted">Registration always creates a Client account.</p>
+    </div>
+
+    <form asp-action="Register" method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="FullName" class="form-label"></label>
+                <input asp-for="FullName" class="form-control" maxlength="100" autocomplete="name" />
+                <span asp-validation-for="FullName" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Email" class="form-label"></label>
+                <input asp-for="Email" class="form-control" autocomplete="email" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="DateOfBirth" class="form-label"></label>
+                <input asp-for="DateOfBirth" class="form-control" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                <span asp-validation-for="DateOfBirth" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Gender" class="form-label"></label>
+                <select asp-for="Gender" class="form-select">
+                    <option value="">Select…</option>
+                    <option>Female</option>
+                    <option>Male</option>
+                    <option>Non-binary</option>
+                    <option>Prefer not to say</option>
+                </select>
+                <span asp-validation-for="Gender" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="HeightCm" class="form-label"></label>
+                <input asp-for="HeightCm" class="form-control" type="number" min="50" max="250" step="0.1" />
+                <span asp-validation-for="HeightCm" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Password" class="form-label"></label>
+                <input asp-for="Password" class="form-control" autocomplete="new-password" aria-describedby="password-hint" />
+                <span id="password-hint" class="form-text">Upper and lower case, a digit and a symbol; at least 8 characters.</span>
+                <span asp-validation-for="Password" class="text-danger d-block"></span>
+            </div>
+            <div class="col-12">
+                <label asp-for="ConfirmPassword" class="form-label"></label>
+                <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
+                <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
+            </div>
+        </div>
+
+        <div class="form-check mt-3">
+            <input asp-for="PrivacyConsent" class="form-check-input" />
+            <label asp-for="PrivacyConsent" class="form-check-label">
+                I agree to the <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener">privacy notice</a> and consent to
+                HealthTrack storing my health data to provide this service.
+            </label>
+            <span asp-validation-for="PrivacyConsent" class="text-danger d-block"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 mt-3">Create account</button>
+    </form>
+
+    <p class="muted text-center mb-0">Already have an account? <a href="/Account/Login">Log in</a></p>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
