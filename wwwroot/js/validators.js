@@ -16,4 +16,17 @@
         return element.checked;
     });
     $.validator.unobtrusive.adapters.addBool("mustbetrue");
+
+    // Required only while another field has a given value (Specialty is required when Role is Trainer).
+    // Hidden fields are skipped by jQuery Validate, which covers the case where Specialty is not shown.
+    $.validator.addMethod("requiredwhen", function (value, element, params) {
+        if ($("#" + params.other).val() !== params.value) {
+            return true;
+        }
+        return $.trim(value).length > 0;
+    });
+    $.validator.unobtrusive.adapters.add("requiredwhen", ["other", "value"], function (options) {
+        options.rules["requiredwhen"] = { other: options.params.other, value: options.params.value };
+        options.messages["requiredwhen"] = options.message;
+    });
 }(jQuery));
