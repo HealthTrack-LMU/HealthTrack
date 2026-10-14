@@ -83,6 +83,11 @@ public sealed class FallbackProbeController : Controller
 {
     [HttpGet("unmarked")]
     public IActionResult Unmarked() => Content("ok");
+
+    // POST with no anti-forgery attribute: only the global filter can protect it.
+    [HttpPost("post-no-token-attribute")]
+    [AllowAnonymous]
+    public IActionResult PostWithoutAttribute() => Content("posted");
 }
 
 /// <summary>Test-only endpoints that use the access-scope service the way a real controller must.</summary>
