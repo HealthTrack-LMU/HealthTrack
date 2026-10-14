@@ -25,6 +25,12 @@ HealthTrack is a role-based personal health and fitness web application built wi
    dotnet tool restore
    ```
 
+   Once per machine, trust the local HTTPS development certificate (Windows and macOS ask you to confirm; this is not supported on Linux, where you should use the `http` profile instead):
+
+   ```bash
+   dotnet dev-certs https --trust
+   ```
+
 3. Client-side libraries (Bootstrap, jQuery, Chart.js) are committed under `wwwroot/lib`, so `libman restore` is not needed. Run it only if that folder is ever removed from the repository.
 
 4. Set the secrets with the .NET Secret Manager (nothing secret is committed). The connection string key matches `appsettings.json`:
@@ -42,12 +48,70 @@ HealthTrack is a role-based personal health and fitness web application built wi
    dotnet ef database update --project HealthTrack.csproj
    ```
 
-6. Run the application and the tests:
+6. Run the tests (to start the application, see [Running the application](#running-the-application)):
 
    ```bash
-   dotnet run --project HealthTrack.csproj
    dotnet test
    ```
+
+## Running the application
+
+Run with HTTPS (the browser opens automatically; otherwise open https://localhost:7277):
+
+```bash
+dotnet run --project HealthTrack.csproj --launch-profile https
+```
+
+Run with HTTP only (no certificate needed), then open http://localhost:5219:
+
+```bash
+dotnet run --project HealthTrack.csproj --launch-profile http
+```
+
+Reload automatically while editing:
+
+```bash
+dotnet watch run --project HealthTrack.csproj --launch-profile https
+```
+
+In Visual Studio, choose the `https` profile in the dropdown next to the Run button, then press F5 (debug) or Ctrl+F5 (without debugging).
+
+To stop the application, press Ctrl+C in the terminal.
+
+### First run
+
+The first start creates the `HealthTrack` database in LocalDB, applies the migrations and seeds the demo accounts. Look for these lines in the console:
+
+```
+Database migrations applied.
+Seeding finished: 3 role(s) and 3 user(s) created, 3 role(s) and 3 user(s) present.
+```
+
+If you see `Database migration or seeding failed` instead, start LocalDB and check the connection string:
+
+```bash
+sqllocaldb start MSSQLLocalDB
+```
+
+Optional check that the seed ran (needs `sqlcmd` installed); it should list the three seed emails from [Seed accounts](#seed-accounts):
+
+```bash
+sqlcmd -S "(localdb)\MSSQLLocalDB" -d HealthTrack -Q "SELECT Email FROM AspNetUsers"
+```
+
+### Pages to try
+
+- `/` is the home page.
+- `/Error/AccessDenied` is the access denied (403) page.
+- Any unknown URL, for example `/does-not-exist`, shows the page not found (404) page.
+
+Other pages (login, dashboards, plans and so on) appear as their components are built; the planned routes are in the SRS, Section 4.1 "User Interfaces" (primary views table).
+
+### Common problems
+
+- **Port already in use:** stop the other running instance, or change the ports in `Properties/launchSettings.json`.
+- **Browser certificate warning:** run `dotnet dev-certs https --trust` again, or use the `http` profile.
+- **`dotnet ef` not found:** run `dotnet tool restore`.
 
 ## Seed accounts
 
