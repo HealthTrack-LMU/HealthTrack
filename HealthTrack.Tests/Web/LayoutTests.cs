@@ -48,7 +48,7 @@ public sealed partial class LayoutTests
         using var factory = new HealthTrackFactory();
         using var client = factory.CreateTestClient();
 
-        var response = await client.GetAsync("/");
+        var response = await client.GetAsync("/Home/Privacy");
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
@@ -68,7 +68,7 @@ public sealed partial class LayoutTests
         using var factory = new HealthTrackFactory();
         using var client = factory.CreateTestClient(role);
 
-        var html = await (await client.GetAsync("/")).Content.ReadAsStringAsync();
+        var html = await (await client.GetAsync("/Home/Privacy")).Content.ReadAsStringAsync();
 
         var actual = SidebarLinks(html);
         var expected = RoleNav[role].Concat(Footer).ToList();
@@ -84,7 +84,7 @@ public sealed partial class LayoutTests
         using var factory = new HealthTrackFactory();
         using var client = factory.CreateTestClient(role);
 
-        var html = await (await client.GetAsync("/")).Content.ReadAsStringAsync();
+        var html = await (await client.GetAsync("/Home/Privacy")).Content.ReadAsStringAsync();
 
         Assert.IsTrue(Bell().IsMatch(html), "The topbar must contain the notification bell linking to /Notifications.");
         var logout = LogoutForm().Match(html);
@@ -98,7 +98,7 @@ public sealed partial class LayoutTests
         using var factory = new HealthTrackFactory();
         using var client = factory.CreateTestClient(AppRoles.Trainer);
 
-        var html = WebUtility.HtmlDecode(await (await client.GetAsync("/")).Content.ReadAsStringAsync());
+        var html = WebUtility.HtmlDecode(await (await client.GetAsync("/Home/Privacy")).Content.ReadAsStringAsync());
 
         StringAssert.Contains(html, "Test Trainer");
         StringAssert.Contains(html, "Trainer");
@@ -130,7 +130,7 @@ public sealed partial class LayoutTests
         using var factory = new HealthTrackFactory();
         using var client = factory.CreateTestClient(role);
 
-        var body = await ErrorPagesTests.ReadAsync(await client.GetAsync("/"));
+        var body = await ErrorPagesTests.ReadAsync(await client.GetAsync("/Home/Privacy"));
 
         StringAssert.Contains(body, ErrorPagesTests.MedicalNotice);
     }
