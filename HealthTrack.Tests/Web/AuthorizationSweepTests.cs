@@ -169,12 +169,15 @@ public sealed class AuthorizationSweepTests
         // Query string: still only A's single row.
         Assert.AreEqual("1", await (await http.GetAsync($"/__test/scope/my-logs?clientId={clientB}")).Content.ReadAsStringAsync());
 
+        // Posts now need the global anti-forgery token; a signed-in page supplies one.
+        var token = await FormHelper.GetTokenAsync(http, "/Manage");
+
         // Form body: asking for B's data is refused.
-        var refused = await http.PostAsync("/__test/scope/client-logs", new FormUrlEncodedContent([new("clientId", clientB)]));
+        var refused = await http.PostAsync("/__test/scope/client-logs", new FormUrlEncodedContent([new("clientId", clientB), new("__RequestVerificationToken", token)]));
         Assert.AreEqual("/Error/AccessDenied", refused.Headers.Location!.AbsolutePath);
 
         // Own id is fine.
-        var own = await http.PostAsync("/__test/scope/client-logs", new FormUrlEncodedContent([new("clientId", clientA)]));
+        var own = await http.PostAsync("/__test/scope/client-logs", new FormUrlEncodedContent([new("clientId", clientA), new("__RequestVerificationToken", token)]));
         Assert.AreEqual("1", await own.Content.ReadAsStringAsync());
     }
 
