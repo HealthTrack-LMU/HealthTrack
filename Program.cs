@@ -1,5 +1,6 @@
 using HealthTrack.Data;
 using HealthTrack.Models;
+using HealthTrack.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -36,7 +37,16 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     .AddDefaultTokenProviders();
 
 // Role or ownership violations land on the Access Denied page (SRS 4.1). LoginPath keeps Identity's default /Account/Login.
-builder.Services.ConfigureApplicationCookie(options => options.AccessDeniedPath = "/Error/AccessDenied");
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Error/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+});
+
+builder.Services.AddScoped<IAuditService, AuditService>();
 
 var app = builder.Build();
 
@@ -58,6 +68,13 @@ using (var scope = app.Services.CreateScope())
             context,
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
             scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
+
+        // Optional extra administrator from user-secrets (SeedAdmin:Email / SeedAdmin:Password).
+        await IdentitySeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
+            scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+            builder.Configuration,
+            scope.ServiceProvider.GetRequiredService<ILogger<IdentitySeeder>>());
 
         var rolesAfter = await context.Roles.CountAsync();
         var usersAfter = await context.Users.CountAsync();
