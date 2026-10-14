@@ -18,10 +18,11 @@ HealthTrack is a role-based personal health and fitness web application built wi
    cd HealthTrack
    ```
 
-2. Restore NuGet packages:
+2. Restore NuGet packages and the local .NET tools (this installs `dotnet-ef` from `dotnet-tools.json`):
 
    ```bash
    dotnet restore
+   dotnet tool restore
    ```
 
 3. Client-side libraries (Bootstrap, jQuery, Chart.js) are committed under `wwwroot/lib`, so `libman restore` is not needed. Run it only if that folder is ever removed from the repository.
@@ -35,7 +36,7 @@ HealthTrack is a role-based personal health and fitness web application built wi
 
    The configuration key name for the AES encryption key is not yet decided; replace `<ENCRYPTION_KEY_CONFIG_NAME>` once the `EncryptionService` subtask fixes it, and use a real random key, never the placeholder.
 
-5. Create the database. Once migrations exist, apply them with:
+5. The database is created for you: on startup the application applies the EF Core migrations and seeds the roles, demo accounts and sample data (safe to run repeatedly). To apply the migrations manually instead:
 
    ```bash
    dotnet ef database update --project HealthTrack.csproj
@@ -50,7 +51,17 @@ HealthTrack is a role-based personal health and fitness web application built wi
 
 ## Seed accounts
 
-To be filled in by the Create Migrations and Seed Method subtask.
+The application seeds these accounts on startup for the Viva demonstration:
+
+| Email | Role | Password |
+| --- | --- | --- |
+| `admin@healthtrack.local` | Administrator | `Admin@12345` |
+| `trainer@healthtrack.local` | Trainer | `Trainer@12345` |
+| `client@healthtrack.local` | Client | `Client@12345` |
+
+> **Demo credentials only.** These passwords are public in this repository. Never use them, or accounts like them, anywhere other than a local demonstration database.
+
+The demo Client is assigned to the demo Trainer and has a sample workout plan, diet plan and some logged history.
 
 ## Project structure
 
@@ -58,7 +69,8 @@ To be filled in by the Create Migrations and Seed Method subtask.
 | --- | --- |
 | `Controllers/` | Thin MVC controllers; each calls a service and returns a view or JSON |
 | `Services/` | Business logic (appointments, progress, notifications, reports, audit, encryption) |
-| `Data/` | `ApplicationDbContext`, EF Core configuration, migrations and seed |
+| `Data/` | `ApplicationDbContext`, EF Core configuration and the seeder |
+| `Migrations/` | EF Core migrations (generated) |
 | `Models/` | Entity classes mapped to the database |
 | `ViewModels/` | Classes shaped for individual views and forms, with validation attributes |
 | `Views/` | Razor views and shared layout |
