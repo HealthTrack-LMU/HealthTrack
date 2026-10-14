@@ -2,12 +2,14 @@ using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.Services;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+// Every unsafe-method request needs an anti-forgery token (REQ-NF-SEC-3.6); per-action attributes stay as documentation.
+builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 
 // One ApplicationDbContext per request, disposed at the end of it (REQ-NF-RELY-5.3).
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
