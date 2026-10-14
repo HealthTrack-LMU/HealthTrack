@@ -1,4 +1,101 @@
-﻿<!DOCTYPE html>
+@using System.Security.Claims
+@functions {
+    private sealed record NavItem(string Label, string Href, string Icon);
+
+    // ---- Navigation, defined in one place (SRS 4.1 routes). ----
+    // Literal URLs on purpose: tag helpers render no href when a controller does not exist yet, and most of these
+    // targets arrive with later components. Later components adjust the lists below.
+    private static readonly IReadOnlyDictionary<string, NavItem[]> RoleNavigation = new Dictionary<string, NavItem[]>
+    {
+        [AppRoles.Client] =
+        [
+            new("Dashboard", "/Dashboard/Client", "dashboard"),
+            new("My Plans", "/WorkoutPlans", "plans"),
+            new("My Logs", "/WorkoutLogs", "logs"),
+            new("Appointments", "/Appointments", "appointments"),
+            new("Progress", "/Progress", "progress")
+        ],
+        [AppRoles.Trainer] =
+        [
+            new("Dashboard", "/Dashboard/Trainer", "dashboard"),
+            new("My Clients", "/Dashboard/Trainer#clients", "clients"),
+            new("Plans", "/WorkoutPlans", "plans"),
+            new("Appointments", "/Appointments", "appointments"),
+            new("Reports", "/Reports", "reports")
+        ],
+        [AppRoles.Administrator] =
+        [
+            new("Dashboard", "/Dashboard/Admin", "dashboard"),
+            new("Users", "/Admin/Users", "clients"),
+            new("Reports", "/Reports", "reports")
+        ]
+    };
+
+    // Footer links shown to every signed-in role (Log out is a POST form, rendered separately).
+    private static readonly NavItem[] FooterNavigation =
+    [
+        new("Notifications", "/Notifications", "bell"),
+        new("Profile & settings", "/Manage", "profile")
+    ];
+
+    // Highest-privilege role first; the first match is the user's label and navigation.
+    private static readonly string[] RolePriority = [AppRoles.Administrator, AppRoles.Trainer, AppRoles.Client];
+
+    // Inline icon shapes taken from the approved prototype (HealthTrack-App.html); constants, never user data.
+    private static readonly IReadOnlyDictionary<string, string> Icons = new Dictionary<string, string>
+    {
+        ["dashboard"] = "<rect x=\"3\" y=\"3\" width=\"8\" height=\"8\" rx=\"2\"/><rect x=\"13\" y=\"3\" width=\"8\" height=\"5\" rx=\"2\"/><rect x=\"13\" y=\"11\" width=\"8\" height=\"10\" rx=\"2\"/><rect x=\"3\" y=\"14\" width=\"8\" height=\"7\" rx=\"2\"/>",
+        ["plans"] = "<path d=\"M9 4h10v16H9\"/><path d=\"M5 4h2v16H5z\"/><path d=\"M13 9h4M13 13h4\"/>",
+        ["logs"] = "<path d=\"M12 20V10M18 20V4M6 20v-6\"/>",
+        ["appointments"] = "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 10h18M8 3v4M16 3v4\"/>",
+        ["progress"] = "<path d=\"M3 17l5-6 4 3 5-8 4 5\"/>",
+        ["clients"] = "<circle cx=\"9\" cy=\"8\" r=\"3.2\"/><path d=\"M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6\"/><circle cx=\"18\" cy=\"7\" r=\"2.2\"/><path d=\"M15.5 12.2c2.6.4 4.5 2.6 4.5 5.3\"/>",
+        ["reports"] = "<path d=\"M4 20V10M11 20V4M18 20v-7\"/>",
+        ["bell"] = "<path d=\"M6 8a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z\"/><path d=\"M9.5 20a2.5 2.5 0 0 0 5 0\"/>",
+        ["profile"] = "<circle cx=\"12\" cy=\"8\" r=\"3.4\"/><path d=\"M4.5 20c0-4.1 3.4-7.5 7.5-7.5s7.5 3.4 7.5 7.5\"/>",
+        ["logout"] = "<path d=\"M15 4h4v16h-4M10 12h10M14 8l4 4-4 4\"/>"
+    };
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split([' ', '@', '.'], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..Math.Min(2, parts[0].Length)].ToUpperInvariant(),
+            _ => string.Concat(parts[0][0], parts[1][0]).ToUpperInvariant()
+        };
+    }
+}
+@{
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var role = RolePriority.FirstOrDefault(r => User.IsInRole(r));
+    var navigation = role is not null ? RoleNavigation[role] : Array.Empty<NavItem>();
+
+    // Component 1 should add a "FullName" claim at sign-in (custom claims principal factory) so the layout never
+    // queries the database; until then the name falls back to the sign-in name (the email).
+    var displayName = User.FindFirst("FullName")?.Value ?? User.Identity?.Name ?? string.Empty;
+
+    var requestPath = Context.Request.Path;
+    bool IsActive(NavItem item) =>
+        !item.Href.Contains('#') && requestPath.StartsWithSegments(item.Href, StringComparison.OrdinalIgnoreCase);
+
+    void Icon(string name)
+    {
+        // Static constants from the Icons table above.
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@Html.Raw(Icons[name])</svg>
+    }
+
+    void NavLink(NavItem item)
+    {
+        var active = IsActive(item);
+        <a class="nav-link@(active ? " active" : "")" href="@item.Href" aria-current="@(active ? "page" : null)">
+            @{ Icon(item.Icon); }
+            <span>@item.Label</span>
+        </a>
+    }
+}
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
@@ -7,41 +104,115 @@
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/HealthTrack.styles.css" asp-append-version="true" />
 </head>
 <body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">HealthTrack</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                    </ul>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <div class="app-shell">
+        @if (isAuthenticated)
+        {
+            <aside id="sidebar" class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" aria-label="Sidebar">
+                <div class="brand">
+                    <span class="mark" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 21s-7.5-4.6-10-9.3C.5 8.1 2.4 4.5 6 4c2.1-.3 4 .8 6 3 2-2.2 3.9-3.3 6-3 3.6.5 5.5 4.1 4 7.7C19.5 16.4 12 21 12 21Z" fill="#04241D"/></svg>
+                    </span>
+                    <b>HealthTrack</b>
+                    <button type="button" class="btn-close d-lg-none ms-auto" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close menu"></button>
                 </div>
-            </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
+
+                <nav class="nav-group" aria-label="Main navigation">
+                    @if (role is not null)
+                    {
+                        <span class="nav-label">@role</span>
+                    }
+                    @foreach (var item in navigation)
+                    {
+                        NavLink(item);
+                    }
+                </nav>
+
+                <div class="sidebar-foot">
+                    @foreach (var item in FooterNavigation)
+                    {
+                        NavLink(item);
+                    }
+                    <form method="post" action="/Account/Logout">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="nav-link">
+                            @{ Icon("logout"); }
+                            <span>Log out</span>
+                        </button>
+                    </form>
+                </div>
+            </aside>
+        }
+
+        <div class="main-col">
+            @if (isAuthenticated)
+            {
+                <header class="topbar">
+                    <button type="button" class="hamburger d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar"
+                            aria-controls="sidebar" aria-label="Open menu">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
+                    <h1 class="page-title">@ViewData["Title"]</h1>
+
+                    <partial name="_NotificationBell" />
+
+                    <div class="dropdown">
+                        <button type="button" class="menu-trigger" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">
+                            <span class="avatar" aria-hidden="true">@Initials(displayName)</span>
+                            <span class="who">
+                                <b>@displayName</b>
+                                @if (role is not null)
+                                {
+                                    <span>@role</span>
+                                }
+                            </span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="/Manage">Profile &amp; settings</a></li>
+                            <li>
+                                <form method="post" action="/Account/Logout">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="dropdown-item">Log out</button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                </header>
+            }
+            else
+            {
+                <header class="public-bar">
+                    <a class="brand" href="/">
+                        <span class="mark" aria-hidden="true">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 21s-7.5-4.6-10-9.3C.5 8.1 2.4 4.5 6 4c2.1-.3 4 .8 6 3 2-2.2 3.9-3.3 6-3 3.6.5 5.5 4.1 4 7.7C19.5 16.4 12 21 12 21Z" fill="#04241D"/></svg>
+                        </span>
+                        <b>HealthTrack</b>
+                    </a>
+                    <nav class="public-links" aria-label="Account">
+                        <a class="btn btn-secondary" href="/Account/Login">Log in</a>
+                        <a class="btn btn-primary" href="/Account/Register">Register</a>
+                    </nav>
+                </header>
+            }
+
+            <main id="main-content" class="content" tabindex="-1">
+                @if (!isAuthenticated)
+                {
+                    <h1 class="visually-hidden">@ViewData["Title"]</h1>
+                }
+                @RenderBody()
+            </main>
+
+            <footer class="app-footer">
+                <p class="medical-notice">HealthTrack does not replace professional medical advice. Consult a qualified professional for medical concerns.</p>
+                <p class="muted small mb-0">&copy; 2026 HealthTrack &middot; <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></p>
+            </footer>
+        </div>
     </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - HealthTrack - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-        </div>
-    </footer>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
