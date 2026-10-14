@@ -148,6 +148,16 @@ The demo Client is assigned to the demo Trainer and has a sample workout plan, d
 | `wwwroot/`           | Static files and client-side libraries                                             |
 | `HealthTrack.Tests/` | MSTest unit tests                                                                  |
 
+## Authorization conventions
+
+Rules for every new controller (REQ-FUNC-1.6, REQ-NF-SEC-3.5):
+
+- Every controller or action carries `[Authorize(Roles = AppRoles.X)]` or an explicit `[AllowAnonymous]`. A fallback policy denies anonymous users on anything unmarked, and `AuthorizationConventionTests` fails the build if an action has neither attribute. Public controllers must also be added to its allow-list with a reason.
+- Every query on personal data goes through `IAccessScopeService` (`ScopeToCurrentUser` and `CanAccessClientAsync`). The user id comes from the signed-in principal, never from a query string, form field or route value.
+- Administrators get aggregate methods only (`GetAggregateCountsAsync`); the row-level filter returns nothing for them (BR-08). Controllers that hold individual logs must not allow the Administrator role.
+- A record that does not exist and a record the user may not see produce the same response: `return Forbid();` (Access Denied, 403). Never return `NotFound()` for an ownership failure.
+- Deactivated users (BR-09) are signed out on their next request by the cookie validator.
+
 ## Branching and pull requests
 
 **PROPOSED, for the team to confirm.**
