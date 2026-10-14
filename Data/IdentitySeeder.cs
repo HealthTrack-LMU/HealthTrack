@@ -41,12 +41,9 @@ public class IdentitySeeder
                 Email = email,
                 EmailConfirmed = true,
                 FullName = "Seed Administrator",
-                DateOfBirth = new DateOnly(1990, 1, 1),
-                Gender = "Other",
-                HeightCm = 170m,
-                PrivacyConsentAt = DateTime.UtcNow,
                 IsActive = true
             };
+            PlaceholderProfile.Apply(admin);
             ThrowIfFailed(await userManager.CreateAsync(admin, password), "create the seed administrator");
         }
 
