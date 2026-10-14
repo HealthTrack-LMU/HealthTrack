@@ -45,7 +45,30 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.HttpOnly = true;
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.Cookie.SameSite = SameSiteMode.Lax;
+
+    // BR-09: reject a deactivated or missing user on the next request, then run Identity's own security-stamp check.
+    var securityStampCheck = options.Events.OnValidatePrincipal;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        await ActiveUserValidator.ValidateAsync(context);
+        if (context.Principal is not null)
+        {
+            await securityStampCheck(context);
+        }
+    };
 });
+
+// Fail closed (REQ-FUNC-1.6): an endpoint with no authorization attribute needs a signed-in user.
+// Public pages must say [AllowAnonymous] explicitly.
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IAccessScopeService, AccessScopeService>();
 
 builder.Services.AddScoped<IAuditService, AuditService>();
 
@@ -109,12 +132,17 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapStaticAssets();
+// Static files stay public even though the fallback policy now guards every other endpoint.
+app.MapStaticAssets().AllowAnonymous();
 
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
+
+// Unknown URLs: with the fallback policy on, a request that matches no endpoint would be sent to login. This anonymous
+// catch-all (lowest priority) returns a plain 404 instead, which the status-code middleware turns into the 404 page.
+app.MapFallback(() => Results.NotFound()).AllowAnonymous();
 
 
 
