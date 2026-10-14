@@ -1,31 +1,263 @@
-html {
-  font-size: 14px;
+/*
+ * HealthTrack look and feel. Design tokens, shell and component styling follow the approved prototype
+ * (HealthTrack-App.html). Bootstrap stays loaded for the grid, forms, validation and offcanvas; it is restyled below
+ * with the prototype's tokens. Light theme only. No web fonts: the stacks fall back to system fonts so the app runs offline.
+ */
+
+:root {
+  color-scheme: light;
+
+  --bg: #F4F8FC; --surface: #FFFFFF; --surface-alt: #EAF3FE; --surface-sunken: #EEF3F9;
+  --border: #DEE7F1; --text: #0E1B32; --text-muted: #5B6B84;
+  /* Prototype value #93A2B8 is too light for small text (about 2.6:1); darkened for readable contrast (REQ-NF-USAB-4.5). */
+  --text-faint: #66758F;
+  --accent-1: #06C29E; --accent-2: #8FE24B; --accent: #049C8C; --accent-ink: #04766B;
+  --success: #1FAA59; --success-bg: #E5F7EC; --warning: #B4820A; --warning-bg: #FFF4D8;
+  --danger: #D8434B; --danger-bg: #FCE8E9; --info: #2E6FE0; --info-bg: #E8F0FE;
+  --shadow: 0 10px 30px -14px rgba(14, 27, 50, .22); --shadow-sm: 0 2px 10px -4px rgba(14, 27, 50, .14);
+  --radius: 16px; --radius-sm: 10px;
+  --font-display: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --sidebar-width: 236px;
 }
 
-@media (min-width: 768px) {
-  html {
-    font-size: 16px;
-  }
-}
+*, *::before, *::after { box-sizing: border-box; }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
-}
-
-html {
-  position: relative;
-  min-height: 100%;
-}
+html { min-height: 100%; }
 
 body {
-  margin-bottom: 60px;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: .875rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
-.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
-  color: var(--bs-secondary-color);
-  text-align: end;
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  color: var(--text);
+  text-wrap: balance;
+  letter-spacing: -.01em;
 }
 
-.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
-  text-align: start;
+a { color: var(--accent-ink); }
+.muted { color: var(--text-muted); }
+::selection { background: var(--accent-1); color: #04241D; }
+
+/* ---------- Accessibility ---------- */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.skip-link {
+  position: absolute;
+  left: .75rem;
+  top: -4rem;
+  z-index: 1100;
+  padding: .6rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow);
 }
+.skip-link:focus { top: .75rem; }
+
+#main-content:focus { outline: none; }
+
+/* ---------- Bootstrap restyled with the prototype tokens ---------- */
+.btn {
+  --bs-btn-border-radius: 999px;
+  --bs-btn-padding-x: 1.15rem;
+  --bs-btn-padding-y: .6rem;
+  --bs-btn-font-size: .88rem;
+  --bs-btn-font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  white-space: nowrap;
+}
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
+
+.btn-primary {
+  --bs-btn-color: #04241D; --bs-btn-hover-color: #04241D; --bs-btn-active-color: #04241D;
+  --bs-btn-border-color: transparent; --bs-btn-hover-border-color: transparent; --bs-btn-active-border-color: transparent;
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  color: #04241D;
+  box-shadow: var(--shadow-sm);
+}
+.btn-primary:hover, .btn-primary:active { background: linear-gradient(135deg, var(--accent-1), var(--accent-2)); box-shadow: var(--shadow); }
+
+.btn-secondary {
+  --bs-btn-color: var(--text); --bs-btn-hover-color: var(--text); --bs-btn-active-color: var(--text);
+  --bs-btn-bg: var(--surface-alt); --bs-btn-hover-bg: var(--surface-sunken); --bs-btn-active-bg: var(--surface-sunken);
+  --bs-btn-border-color: var(--border); --bs-btn-hover-border-color: var(--border); --bs-btn-active-border-color: var(--border);
+}
+
+.btn-ghost {
+  --bs-btn-color: var(--text-muted); --bs-btn-hover-color: var(--text); --bs-btn-active-color: var(--text);
+  --bs-btn-bg: transparent; --bs-btn-hover-bg: var(--surface-alt); --bs-btn-active-bg: var(--surface-alt);
+  --bs-btn-border-color: transparent; --bs-btn-hover-border-color: transparent; --bs-btn-active-border-color: transparent;
+}
+
+.btn-icon { width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 50%; }
+
+.card {
+  --bs-card-border-color: var(--border);
+  --bs-card-border-radius: var(--radius);
+  --bs-card-bg: var(--surface);
+  --bs-card-spacer-x: 1.25rem;
+  --bs-card-spacer-y: 1.25rem;
+  padding: 1.25rem;
+}
+
+.form-control, .form-select {
+  border-color: var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+.form-control:focus, .form-select:focus {
+  border-color: var(--accent-1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-1) 25%, transparent);
+}
+
+.dropdown-menu { --bs-dropdown-border-color: var(--border); --bs-dropdown-border-radius: var(--radius-sm); box-shadow: var(--shadow); }
+.dropdown-item { font-size: .84rem; color: var(--text); }
+.dropdown-item:hover, .dropdown-item:focus { background: var(--surface-alt); color: var(--text); }
+.dropdown-menu form { margin: 0; }
+
+/* ---------- App shell ---------- */
+.app-shell { display: flex; min-height: 100vh; }
+
+.main-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+.content { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 1.5rem; }
+
+.brand { display: flex; align-items: center; gap: .6rem; padding: .2rem .4rem; text-decoration: none; color: var(--text); }
+.brand .mark {
+  width: 2.1rem; height: 2.1rem; border-radius: .65rem; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  display: flex; align-items: center; justify-content: center; color: #04241D;
+}
+.brand b { font-family: var(--font-display); font-size: 1.02rem; font-weight: 800; }
+
+/* Sidebar: offcanvas below the lg breakpoint, fixed 236px column from lg up. */
+.sidebar {
+  --bs-offcanvas-width: 260px;
+  --bs-offcanvas-bg: var(--surface);
+  --bs-offcanvas-border-color: var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  padding: 1.1rem .9rem;
+  overflow-y: auto;
+}
+
+@media (min-width: 992px) {
+  /* Bootstrap's offcanvas-lg resets these with !important; the prototype shell needs them back. */
+  .sidebar {
+    position: fixed !important;
+    top: 0; bottom: 0; left: 0;
+    z-index: 40;
+    width: var(--sidebar-width) !important;
+    height: auto !important;
+    background-color: var(--surface) !important;
+    border-right: 1px solid var(--border) !important;
+  }
+  /* Only when a sidebar exists; the anonymous layout has none. */
+  .sidebar + .main-col { margin-left: var(--sidebar-width); }
+}
+
+.nav-group { display: flex; flex-direction: column; gap: .15rem; }
+
+.nav-label {
+  font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--text-faint); padding: .5rem .6rem .3rem;
+}
+
+.sidebar .nav-link {
+  display: flex; align-items: center; gap: .7rem; width: 100%;
+  padding: .62rem .7rem; border: none; border-radius: var(--radius-sm); background: none;
+  color: var(--text-muted); font-size: .88rem; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer;
+}
+.sidebar .nav-link:hover { background: var(--surface-alt); color: var(--text); }
+.sidebar .nav-link.active { background: var(--surface-alt); color: var(--accent-ink); }
+.sidebar .nav-link svg { flex-shrink: 0; }
+
+.sidebar-foot {
+  margin-top: auto; display: flex; flex-direction: column; gap: .2rem;
+  border-top: 1px solid var(--border); padding-top: .8rem;
+}
+.sidebar-foot form { margin: 0; }
+
+/* Topbar */
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 1rem;
+  padding: .85rem 1.5rem;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.page-title { flex: 1; min-width: 0; margin: 0; font-size: 1.05rem; }
+
+.hamburger { background: none; border: none; color: var(--text); cursor: pointer; padding: .3rem; border-radius: var(--radius-sm); }
+
+.bell { position: relative; }
+.badge-dot {
+  position: absolute; top: 2px; right: 2px;
+  min-width: 1rem; height: 1rem; padding: 0 .25rem; border-radius: 999px;
+  background: var(--danger); color: #fff; font-size: .62rem; font-weight: 700; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.avatar {
+  width: 2.1rem; height: 2.1rem; border-radius: 50%; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  color: #04241D; font-weight: 700; font-size: .78rem;
+}
+.menu-trigger { display: flex; align-items: center; gap: .55rem; background: none; border: none; cursor: pointer; padding: .2rem .3rem .2rem .2rem; border-radius: 999px; }
+.menu-trigger:hover { background: var(--surface-alt); }
+.menu-trigger .who { text-align: left; line-height: 1.2; }
+.menu-trigger .who b { display: block; font-size: .82rem; color: var(--text); }
+.menu-trigger .who span { display: block; font-size: .7rem; color: var(--text-muted); }
+
+@media (max-width: 575.98px) {
+  .topbar { padding: .7rem 1rem; }
+  .menu-trigger .who { display: none; }
+  .content { padding: 1rem; }
+}
+
+/* Anonymous bar */
+.public-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: .85rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.public-links { display: flex; gap: .6rem; }
+
+/* Footer, shown on every page */
+.app-footer {
+  padding: 1rem 1.5rem; border-top: 1px solid var(--border); background: var(--surface);
+  color: var(--text-muted); font-size: .8rem;
+}
+.medical-notice { margin: 0 0 .35rem; font-weight: 600; color: var(--text); }
+
+/* ---------- Home and error cards ---------- */
+.intro-card, .error-card { max-width: 560px; margin: 2rem auto; text-align: center; align-items: center; box-shadow: var(--shadow-sm); }
+.intro-card h2, .error-card h2 { font-size: 1.4rem; }
+.intro-actions { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin-top: .5rem; }
+.error-card .btn { margin-top: .5rem; }
+
+.error-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 3.4rem; height: 3.4rem; border-radius: 50%; margin-bottom: .75rem;
+}
+.error-icon-danger { background: var(--danger-bg); color: var(--danger); }
+.error-icon-warning { background: var(--warning-bg); color: var(--warning); }
+.error-icon-info { background: var(--info-bg); color: var(--info); }
+
+code { color: var(--accent-ink); word-break: break-all; }
