@@ -35,6 +35,9 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders();
 
+// Role or ownership violations land on the Access Denied page (SRS 4.1). LoginPath keeps Identity's default /Account/Login.
+builder.Services.ConfigureApplicationCookie(options => options.AccessDeniedPath = "/Error/AccessDenied");
+
 var app = builder.Build();
 
 // Apply migrations and seed on every start. This app runs locally for the Viva, so this is intended in all environments.
@@ -71,9 +74,13 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Configure the HTTP request pipeline.
+// Friendly error pages in every environment, Development included: users never see stack traces (REQ-NF-SEC-3.8).
+// Developers read the console log instead; the exception middleware already logs unhandled exceptions.
+app.UseExceptionHandler("/Error");
+app.UseStatusCodePagesWithReExecute("/Error/Status/{0}");
+
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
@@ -92,4 +99,8 @@ app.MapControllerRoute(
     .WithStaticAssets();
 
 
+
 app.Run();
+
+// Makes the entry point visible to WebApplicationFactory<Program> in the test project.
+public partial class Program { }
