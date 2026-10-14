@@ -1,4 +1,6 @@
 using HealthTrack.Data;
+using HealthTrack.Models;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,7 +15,60 @@ builder.Services.AddDbContext<ApplicationDbContext>(
     options => options.UseSqlServer(connectionString),
     ServiceLifetime.Scoped);
 
+// ASP.NET Core Identity without the default UI; Component 1 supplies the account pages.
+builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+
+        // REQ-FUNC-1.1 password rules.
+        options.Password.RequiredLength = 8;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = true;
+
+        // REQ-FUNC-1.5: lock for 15 minutes after 5 failed attempts.
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        options.Lockout.MaxFailedAccessAttempts = 5;
+    })
+    .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddDefaultTokenProviders();
+
 var app = builder.Build();
+
+// Apply migrations and seed on every start. This app runs locally for the Viva, so this is intended in all environments.
+using (var scope = app.Services.CreateScope())
+{
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        await context.Database.MigrateAsync();
+        logger.LogInformation("Database migrations applied.");
+
+        var rolesBefore = await context.Roles.CountAsync();
+        var usersBefore = await context.Users.CountAsync();
+
+        await DbSeeder.SeedAsync(
+            context,
+            scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
+
+        var rolesAfter = await context.Roles.CountAsync();
+        var usersAfter = await context.Users.CountAsync();
+        logger.LogInformation(
+            "Seeding finished: {RolesCreated} role(s) and {UsersCreated} user(s) created, {RolesTotal} role(s) and {UsersTotal} user(s) present.",
+            rolesAfter - rolesBefore, usersAfter - usersBefore, rolesAfter, usersAfter);
+    }
+    catch (Exception ex)
+    {
+        logger.LogError(ex,
+            "Database migration or seeding failed. Check the 'DefaultConnection' connection string (appsettings.json or dotnet user-secrets) and that SQL Server LocalDB is running.");
+        throw;
+    }
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -26,6 +81,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseRouting();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();
