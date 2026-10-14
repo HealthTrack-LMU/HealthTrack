@@ -1,0 +1,17 @@
+@model ErrorViewModel
+@{
+    ViewData["Title"] = "Something went wrong";
+}
+
+<section class="error-card card" aria-labelledby="error-heading">
+    <span class="error-icon error-icon-danger" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17.5v.01"/></svg>
+    </span>
+    <h2 id="error-heading">Something went wrong</h2>
+    <p class="muted">We couldn't complete your request. Nothing you entered has been lost on your side. Please try again in a moment.</p>
+    @if (Model.ShowRequestId)
+    {
+        <p class="muted small">Reference: <code>@Model.RequestId</code></p>
+    }
+    <a class="btn btn-primary" href="@ViewData["HomeUrl"]">@ViewData["HomeLabel"]</a>
+</section>
