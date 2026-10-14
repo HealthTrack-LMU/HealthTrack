@@ -1,0 +1,40 @@
+@model ChangePasswordViewModel
+@{
+    ViewData["Title"] = "Profile & settings";
+}
+
+<section class="auth-card auth-card-narrow card" aria-labelledby="pw-heading">
+    <h2 id="pw-heading">Change password</h2>
+
+    @if (TempData["StatusMessage"] is string status)
+    {
+        <div class="alert alert-success" role="status">@status</div>
+    }
+
+    <form asp-action="Index" method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+        <div class="mb-3">
+            <label asp-for="CurrentPassword" class="form-label"></label>
+            <input asp-for="CurrentPassword" class="form-control" value="" autocomplete="current-password" />
+            <span asp-validation-for="CurrentPassword" class="text-danger"></span>
+        </div>
+        <div class="mb-3">
+            <label asp-for="NewPassword" class="form-label"></label>
+            <input asp-for="NewPassword" class="form-control" value="" autocomplete="new-password" aria-describedby="password-hint" />
+            <span id="password-hint" class="form-text">Upper and lower case, a digit and a symbol; at least 8 characters.</span>
+            <span asp-validation-for="NewPassword" class="text-danger d-block"></span>
+        </div>
+        <div class="mb-3">
+            <label asp-for="ConfirmNewPassword" class="form-label"></label>
+            <input asp-for="ConfirmNewPassword" class="form-control" value="" autocomplete="new-password" />
+            <span asp-validation-for="ConfirmNewPassword" class="text-danger"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Update password</button>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
