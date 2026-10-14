@@ -1,0 +1,12 @@
+@{
+    ViewData["Title"] = "Page not found";
+}
+
+<section class="error-card card" aria-labelledby="error-heading">
+    <span class="error-icon error-icon-info" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    </span>
+    <h2 id="error-heading">Page not found</h2>
+    <p class="muted">We couldn't find the page you were looking for. It may have moved, or the address may be mistyped.</p>
+    <a class="btn btn-primary" href="@ViewData["HomeUrl"]">@ViewData["HomeLabel"]</a>
+</section>
