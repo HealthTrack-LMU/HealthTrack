@@ -124,11 +124,11 @@ Other pages (login, dashboards, plans and so on) appear as their components are 
 
 The application seeds these accounts on startup for the Viva demonstration:
 
-| Email | Role | Password |
-| --- | --- | --- |
-| `admin@healthtrack.local` | Administrator | `Admin@12345` |
-| `trainer@healthtrack.local` | Trainer | `Trainer@12345` |
-| `client@healthtrack.local` | Client | `Client@12345` |
+| Email                       | Role          | Password        |
+| --------------------------- | ------------- | --------------- |
+| `admin@healthtrack.local`   | Administrator | `Admin@12345`   |
+| `trainer@healthtrack.local` | Trainer       | `Trainer@12345` |
+| `client@healthtrack.local`  | Client        | `Client@12345`  |
 
 > **Demo credentials only.** These passwords are public in this repository. Never use them, or accounts like them, anywhere other than a local demonstration database.
 
@@ -136,17 +136,17 @@ The demo Client is assigned to the demo Trainer and has a sample workout plan, d
 
 ## Project structure
 
-| Folder | Purpose |
-| --- | --- |
-| `Controllers/` | Thin MVC controllers; each calls a service and returns a view or JSON |
-| `Services/` | Business logic (appointments, progress, notifications, reports, audit, encryption) |
-| `Data/` | `ApplicationDbContext`, EF Core configuration and the seeder |
-| `Migrations/` | EF Core migrations (generated) |
-| `Models/` | Entity classes mapped to the database |
-| `ViewModels/` | Classes shaped for individual views and forms, with validation attributes |
-| `Views/` | Razor views and shared layout |
-| `wwwroot/` | Static files and client-side libraries |
-| `HealthTrack.Tests/` | MSTest unit tests |
+| Folder               | Purpose                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `Controllers/`       | Thin MVC controllers; each calls a service and returns a view or JSON              |
+| `Services/`          | Business logic (appointments, progress, notifications, reports, audit, encryption) |
+| `Data/`              | `ApplicationDbContext`, EF Core configuration and the seeder                       |
+| `Migrations/`        | EF Core migrations (generated)                                                     |
+| `Models/`            | Entity classes mapped to the database                                              |
+| `ViewModels/`        | Classes shaped for individual views and forms, with validation attributes          |
+| `Views/`             | Razor views and shared layout                                                      |
+| `wwwroot/`           | Static files and client-side libraries                                             |
+| `HealthTrack.Tests/` | MSTest unit tests                                                                  |
 
 ## Branching and pull requests
 
