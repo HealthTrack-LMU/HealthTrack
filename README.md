@@ -158,6 +158,12 @@ Rules for every new controller (REQ-FUNC-1.6, REQ-NF-SEC-3.5):
 - A record that does not exist and a record the user may not see produce the same response: `return Forbid();` (Access Denied, 403). Never return `NotFound()` for an ownership failure.
 - Deactivated users (BR-09) are signed out on their next request by the cookie validator.
 
+## Known limitations (authentication)
+
+- Admin-created staff are not forced to change the temporary password at first login (the SRS does not require it).
+- Registration reveals that an email is already registered (needed for the unique-email rule); only the login page hides it.
+- A locked-out account returns faster than a wrong password.
+
 ## Branching and pull requests
 
 **PROPOSED, for the team to confirm.**
