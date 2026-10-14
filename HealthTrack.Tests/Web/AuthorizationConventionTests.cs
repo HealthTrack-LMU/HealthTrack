@@ -1,0 +1,125 @@
+using System.Reflection;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace HealthTrack.Tests.Web;
+
+/// <summary>Reflection checks that fail closed: a future controller or action without an explicit authorization attribute breaks the build.</summary>
+[TestClass]
+public sealed class AuthorizationConventionTests
+{
+    // Controllers that are intentionally public, with the reason. Anything else marked [AllowAnonymous] fails the test.
+    private static readonly Dictionary<string, string> PublicControllers = new()
+    {
+        ["AccountController"] = "register, login and logout are reachable before signing in",
+        ["ErrorController"] = "403, 404 and 500 pages must render for visitors too",
+        ["HomeController"] = "the public home and privacy pages (signed-in users are redirected to their dashboard)"
+    };
+
+    // SRS 4.1/4.3 controllers that hold individual logs or personal data (BR-08): Administrator must never be allowed.
+    // Table-driven, so each one is checked as soon as the controller exists. Reports is aggregate and not listed.
+    private static readonly string[] PersonalDataControllers =
+    [
+        "WorkoutPlansController", "DietPlansController", "WorkoutLogsController", "MealLogsController",
+        "MeasurementsController", "AppointmentsController", "ProgressController", "FeedbackController",
+        "TrainerController"
+    ];
+
+    private static IEnumerable<Type> WebControllers() =>
+        typeof(Program).Assembly.GetTypes().Where(t => t is { IsClass: true, IsAbstract: false } && typeof(ControllerBase).IsAssignableFrom(t));
+
+    private static IEnumerable<MethodInfo> Actions(Type controller) =>
+        controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => !m.IsSpecialName && m.GetCustomAttribute<NonActionAttribute>() is null);
+
+    private static bool IsCovered(Type controller, MethodInfo action) =>
+        controller.GetCustomAttributes<AuthorizeAttribute>(true).Any()
+        || controller.GetCustomAttributes<AllowAnonymousAttribute>(true).Any()
+        || action.GetCustomAttributes<AuthorizeAttribute>(true).Any()
+        || action.GetCustomAttributes<AllowAnonymousAttribute>(true).Any();
+
+    private static IEnumerable<string> RolesOf(Type controller, MethodInfo action) =>
+        controller.GetCustomAttributes<AuthorizeAttribute>(true).Concat(action.GetCustomAttributes<AuthorizeAttribute>(true))
+            .Where(a => !string.IsNullOrWhiteSpace(a.Roles))
+            .SelectMany(a => a.Roles!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+
+    // Returns a problem description per violation; empty when the controller is safe for administrators.
+    private static IEnumerable<string> AdministratorProblems(Type controller)
+    {
+        foreach (var action in Actions(controller))
+        {
+            if (controller.GetCustomAttributes<AllowAnonymousAttribute>(true).Any() || action.GetCustomAttributes<AllowAnonymousAttribute>(true).Any())
+            {
+                yield return $"{controller.Name}.{action.Name} is anonymous";
+                continue;
+            }
+
+            var roles = RolesOf(controller, action).ToList();
+            if (roles.Count == 0)
+            {
+                yield return $"{controller.Name}.{action.Name} has no role restriction, so Administrators could open it";
+            }
+            else if (roles.Contains(AppRolesAdministrator))
+            {
+                yield return $"{controller.Name}.{action.Name} allows Administrator";
+            }
+        }
+    }
+
+    private const string AppRolesAdministrator = "Administrator";
+
+    [TestMethod]
+    public void EveryControllerAction_HasAuthorizeOrAllowAnonymous()
+    {
+        var controllers = WebControllers().ToList();
+        Assert.IsGreaterThan(0, controllers.Count);
+
+        var missing = controllers.SelectMany(c => Actions(c).Where(a => !IsCovered(c, a)).Select(a => $"{c.Name}.{a.Name}")).ToList();
+
+        Assert.IsEmpty(missing, "Actions without [Authorize] or [AllowAnonymous]: " + string.Join(", ", missing));
+    }
+
+    [TestMethod]
+    public void AllowAnonymousControllers_AreOnTheIntentionallyPublicList()
+    {
+        var anonymous = WebControllers()
+            .Where(c => c.GetCustomAttributes<AllowAnonymousAttribute>(true).Any() || Actions(c).Any(a => a.GetCustomAttributes<AllowAnonymousAttribute>(true).Any()))
+            .Select(c => c.Name)
+            .ToList();
+
+        var unexpected = anonymous.Except(PublicControllers.Keys).ToList();
+
+        Assert.IsEmpty(unexpected, "Public controllers not on the allow-list (add them with a reason, or protect them): " + string.Join(", ", unexpected));
+    }
+
+    [TestMethod]
+    public void PersonalDataControllers_NeverAllowAdministrator()
+    {
+        var present = WebControllers().Where(c => PersonalDataControllers.Contains(c.Name)).ToList();
+
+        var problems = present.SelectMany(AdministratorProblems).ToList();
+
+        Assert.IsEmpty(problems, string.Join("; ", problems));
+    }
+
+    [TestMethod]
+    public void AdministratorCheck_FlagsControllersThatAllowAdministrator()
+    {
+        Assert.IsNotEmpty(AdministratorProblems(typeof(LeakyAdminController)).ToList());
+        Assert.IsNotEmpty(AdministratorProblems(typeof(UnrestrictedController)).ToList());
+        Assert.IsNotEmpty(AdministratorProblems(typeof(AnonymousController)).ToList());
+        Assert.IsEmpty(AdministratorProblems(typeof(SafeController)).ToList());
+    }
+
+    [Authorize(Roles = "Client,Administrator")]
+    private sealed class LeakyAdminController : Controller { public IActionResult Index() => View(); }
+
+    [Authorize]
+    private sealed class UnrestrictedController : Controller { public IActionResult Index() => View(); }
+
+    [AllowAnonymous]
+    private sealed class AnonymousController : Controller { public IActionResult Index() => View(); }
+
+    [Authorize(Roles = "Client,Trainer")]
+    private sealed class SafeController : Controller { public IActionResult Index() => View(); }
+}
