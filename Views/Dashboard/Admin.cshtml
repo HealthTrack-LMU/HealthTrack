@@ -2,6 +2,11 @@
     ViewData["Title"] = "Administrator dashboard";
 }
 
+@if (TempData["StatusMessage"] is string status)
+{
+    <div class="alert alert-success" role="status">@status</div>
+}
+
 <section class="card">
     <h2>Administrator dashboard</h2>
     <p class="muted mb-0">System counts, assignments and recent activity will appear here.</p>
