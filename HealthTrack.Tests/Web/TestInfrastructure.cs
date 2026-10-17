@@ -191,6 +191,10 @@ public sealed class HealthTrackFactory : WebApplicationFactory<Program>
         // UseSetting reaches the host configuration early enough for the value Program.cs reads before Build().
         builder.UseSetting("ConnectionStrings:DefaultConnection", _connectionString);
 
+        // Dummy valid AES-256 key (32 zero-ish bytes, Base64) and the HTTPS port the redirect middleware targets.
+        builder.UseSetting("Encryption:Key", Convert.ToBase64String(new byte[32].Select((_, i) => (byte)(i + 1)).ToArray()));
+        builder.UseSetting("HTTPS_PORT", "5001");
+
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
 
         builder.ConfigureTestServices(services =>
