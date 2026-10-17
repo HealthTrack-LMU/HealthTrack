@@ -37,7 +37,7 @@ HealthTrack is a role-based personal health and fitness web application built wi
 
    ```bash
    dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=(localdb)\MSSQLLocalDB;Database=HealthTrack;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True" --project HealthTrack.csproj
-   dotnet user-secrets set "<ENCRYPTION_KEY_CONFIG_NAME>" "<PLACEHOLDER_BASE64_256_BIT_KEY>" --project HealthTrack.csproj
+   dotnet user-secrets set "Encryption:Key" "<base64-32-bytes>" --project HealthTrack.csproj
    ```
 
    Optional: create an extra Administrator at startup (both keys are required; if either is missing, no admin is created and a warning is logged):
@@ -47,7 +47,7 @@ HealthTrack is a role-based personal health and fitness web application built wi
    dotnet user-secrets set "SeedAdmin:Password" "<a-strong-password>" --project HealthTrack.csproj
    ```
 
-   The configuration key name for the AES encryption key is not yet decided; replace `<ENCRYPTION_KEY_CONFIG_NAME>` once the `EncryptionService` subtask fixes it, and use a real random key, never the placeholder.
+   Generate the key as described in [Local setup](#local-setup); use a real random key, never a placeholder.
 
 5. The database is created for you: on startup the application applies the EF Core migrations and seeds the roles, demo accounts and sample data (safe to run repeatedly). To apply the migrations manually instead:
 
@@ -60,6 +60,27 @@ HealthTrack is a role-based personal health and fitness web application built wi
    ```bash
    dotnet test
    ```
+
+## Local setup
+
+Secrets never go into committed files. `appsettings.Sample.json` shows the structure with placeholders only. Run these once per machine from the repository folder (the web project already has a `UserSecretsId`, so `init` is only needed on a fresh project):
+
+```bash
+dotnet user-secrets init --project HealthTrack.csproj
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=(localdb)\MSSQLLocalDB;Database=HealthTrack;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True" --project HealthTrack.csproj
+```
+
+Generate an AES-256 key (32 random bytes, Base64) in PowerShell (works in 5.1 and 7), then store it:
+
+```powershell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
+```bash
+dotnet user-secrets set "Encryption:Key" "<value>" --project HealthTrack.csproj
+```
+
+> **Warning:** losing or changing `Encryption:Key` makes all existing encrypted data unreadable. Never commit or share the key, and keep a private backup of it. The app refuses to start when the key or the connection string is missing or invalid.
 
 ## Running the application
 
