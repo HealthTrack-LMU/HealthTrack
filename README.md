@@ -40,6 +40,13 @@ HealthTrack is a role-based personal health and fitness web application built wi
    dotnet user-secrets set "<ENCRYPTION_KEY_CONFIG_NAME>" "<PLACEHOLDER_BASE64_256_BIT_KEY>" --project HealthTrack.csproj
    ```
 
+   Optional: create an extra Administrator at startup (both keys are required; if either is missing, no admin is created and a warning is logged):
+
+   ```bash
+   dotnet user-secrets set "SeedAdmin:Email" "<your-admin-email>" --project HealthTrack.csproj
+   dotnet user-secrets set "SeedAdmin:Password" "<a-strong-password>" --project HealthTrack.csproj
+   ```
+
    The configuration key name for the AES encryption key is not yet decided; replace `<ENCRYPTION_KEY_CONFIG_NAME>` once the `EncryptionService` subtask fixes it, and use a real random key, never the placeholder.
 
 5. The database is created for you: on startup the application applies the EF Core migrations and seeds the roles, demo accounts and sample data (safe to run repeatedly). To apply the migrations manually instead:
@@ -117,11 +124,11 @@ Other pages (login, dashboards, plans and so on) appear as their components are 
 
 The application seeds these accounts on startup for the Viva demonstration:
 
-| Email | Role | Password |
-| --- | --- | --- |
-| `admin@healthtrack.local` | Administrator | `Admin@12345` |
-| `trainer@healthtrack.local` | Trainer | `Trainer@12345` |
-| `client@healthtrack.local` | Client | `Client@12345` |
+| Email                       | Role          | Password        |
+| --------------------------- | ------------- | --------------- |
+| `admin@healthtrack.local`   | Administrator | `Admin@12345`   |
+| `trainer@healthtrack.local` | Trainer       | `Trainer@12345` |
+| `client@healthtrack.local`  | Client        | `Client@12345`  |
 
 > **Demo credentials only.** These passwords are public in this repository. Never use them, or accounts like them, anywhere other than a local demonstration database.
 
@@ -129,17 +136,33 @@ The demo Client is assigned to the demo Trainer and has a sample workout plan, d
 
 ## Project structure
 
-| Folder | Purpose |
-| --- | --- |
-| `Controllers/` | Thin MVC controllers; each calls a service and returns a view or JSON |
-| `Services/` | Business logic (appointments, progress, notifications, reports, audit, encryption) |
-| `Data/` | `ApplicationDbContext`, EF Core configuration and the seeder |
-| `Migrations/` | EF Core migrations (generated) |
-| `Models/` | Entity classes mapped to the database |
-| `ViewModels/` | Classes shaped for individual views and forms, with validation attributes |
-| `Views/` | Razor views and shared layout |
-| `wwwroot/` | Static files and client-side libraries |
-| `HealthTrack.Tests/` | MSTest unit tests |
+| Folder               | Purpose                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `Controllers/`       | Thin MVC controllers; each calls a service and returns a view or JSON              |
+| `Services/`          | Business logic (appointments, progress, notifications, reports, audit, encryption) |
+| `Data/`              | `ApplicationDbContext`, EF Core configuration and the seeder                       |
+| `Migrations/`        | EF Core migrations (generated)                                                     |
+| `Models/`            | Entity classes mapped to the database                                              |
+| `ViewModels/`        | Classes shaped for individual views and forms, with validation attributes          |
+| `Views/`             | Razor views and shared layout                                                      |
+| `wwwroot/`           | Static files and client-side libraries                                             |
+| `HealthTrack.Tests/` | MSTest unit tests                                                                  |
+
+## Authorization conventions
+
+Rules for every new controller (REQ-FUNC-1.6, REQ-NF-SEC-3.5):
+
+- Every controller or action carries `[Authorize(Roles = AppRoles.X)]` or an explicit `[AllowAnonymous]`. A fallback policy denies anonymous users on anything unmarked, and `AuthorizationConventionTests` fails the build if an action has neither attribute. Public controllers must also be added to its allow-list with a reason.
+- Every query on personal data goes through `IAccessScopeService` (`ScopeToCurrentUser` and `CanAccessClientAsync`). The user id comes from the signed-in principal, never from a query string, form field or route value.
+- Administrators get aggregate methods only (`GetAggregateCountsAsync`); the row-level filter returns nothing for them (BR-08). Controllers that hold individual logs must not allow the Administrator role.
+- A record that does not exist and a record the user may not see produce the same response: `return Forbid();` (Access Denied, 403). Never return `NotFound()` for an ownership failure.
+- Deactivated users (BR-09) are signed out on their next request by the cookie validator.
+
+## Known limitations (authentication)
+
+- Admin-created staff are not forced to change the temporary password at first login (the SRS does not require it).
+- Registration reveals that an email is already registered (needed for the unique-email rule); only the login page hides it.
+- A locked-out account returns faster than a wrong password.
 
 ## Branching and pull requests
 

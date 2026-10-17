@@ -1,12 +1,15 @@
 using HealthTrack.Data;
 using HealthTrack.Models;
+using HealthTrack.Services;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+// Every unsafe-method request needs an anti-forgery token (REQ-NF-SEC-3.6); per-action attributes stay as documentation.
+builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 
 // One ApplicationDbContext per request, disposed at the end of it (REQ-NF-RELY-5.3).
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -33,10 +36,43 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
         options.Lockout.MaxFailedAccessAttempts = 5;
     })
     .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddClaimsPrincipalFactory<ApplicationUserClaimsPrincipalFactory>()
     .AddDefaultTokenProviders();
 
 // Role or ownership violations land on the Access Denied page (SRS 4.1). LoginPath keeps Identity's default /Account/Login.
-builder.Services.ConfigureApplicationCookie(options => options.AccessDeniedPath = "/Error/AccessDenied");
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Error/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+
+    // BR-09: reject a deactivated or missing user on the next request, then run Identity's own security-stamp check.
+    var securityStampCheck = options.Events.OnValidatePrincipal;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        await ActiveUserValidator.ValidateAsync(context);
+        if (context.Principal is not null)
+        {
+            await securityStampCheck(context);
+        }
+    };
+});
+
+// Fail closed (REQ-FUNC-1.6): an endpoint with no authorization attribute needs a signed-in user.
+// Public pages must say [AllowAnonymous] explicitly.
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IAccessScopeService, AccessScopeService>();
+
+builder.Services.AddScoped<IAuditService, AuditService>();
 
 var app = builder.Build();
 
@@ -58,6 +94,13 @@ using (var scope = app.Services.CreateScope())
             context,
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
             scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
+
+        // Optional extra administrator from user-secrets (SeedAdmin:Email / SeedAdmin:Password).
+        await IdentitySeeder.SeedAsync(
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
+            scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+            builder.Configuration,
+            scope.ServiceProvider.GetRequiredService<ILogger<IdentitySeeder>>());
 
         var rolesAfter = await context.Roles.CountAsync();
         var usersAfter = await context.Users.CountAsync();
@@ -91,12 +134,17 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapStaticAssets();
+// Static files stay public even though the fallback policy now guards every other endpoint.
+app.MapStaticAssets().AllowAnonymous();
 
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
+
+// Unknown URLs: with the fallback policy on, a request that matches no endpoint would be sent to login. This anonymous
+// catch-all (lowest priority) returns a plain 404 instead, which the status-code middleware turns into the 404 page.
+app.MapFallback(() => Results.NotFound()).AllowAnonymous();
 
 
 

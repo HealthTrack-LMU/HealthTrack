@@ -3,8 +3,11 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using HealthTrack.Data;
 using HealthTrack.Models;
+using HealthTrack.Services;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -48,17 +51,74 @@ public sealed class TestLoggerProvider : ILoggerProvider
 public sealed class TestController : Controller
 {
     [HttpGet("throw")]
+    [AllowAnonymous]
     public IActionResult Throw() => throw new InvalidOperationException("secret detail 12345");
 
     // Renders the real home view inside the real layout at a path under a nav link, to test active-link highlighting.
     [HttpGet("/Progress/__test")]
+    [AllowAnonymous]
     public IActionResult UnderClientProgress() => View("~/Views/Home/Index.cshtml");
 
     [HttpGet("/Dashboard/Trainer/__test")]
+    [AllowAnonymous]
     public IActionResult UnderTrainerDashboard() => View("~/Views/Home/Index.cshtml");
 
+    // Authentication foundation: one endpoint for any signed-in user, one for Administrators only.
+    [HttpGet("protected")]
+    [Authorize]
+    public IActionResult Protected() => Content("ok");
+
+    [HttpGet("admin-only")]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public IActionResult AdminOnly() => Content("ok");
+
     [HttpGet("forbid")]
+    [AllowAnonymous]
     public IActionResult ForbidWithoutBody() => StatusCode(403);
+}
+
+/// <summary>Deliberately carries no authorization attribute: only the fallback policy can protect it (test-only).</summary>
+[Route("__test")]
+public sealed class FallbackProbeController : Controller
+{
+    [HttpGet("unmarked")]
+    public IActionResult Unmarked() => Content("ok");
+
+    // POST with no anti-forgery attribute: only the global filter can protect it.
+    [HttpPost("post-no-token-attribute")]
+    [AllowAnonymous]
+    public IActionResult PostWithoutAttribute() => Content("posted");
+}
+
+/// <summary>Test-only endpoints that use the access-scope service the way a real controller must.</summary>
+[Route("__test/scope")]
+[Authorize]
+public sealed class ScopeProbeController(IAccessScopeService scope, ApplicationDbContext context) : Controller
+{
+    // Ignores any clientId in the request: the owner comes from the signed-in principal only.
+    [HttpGet("my-logs")]
+    public async Task<IActionResult> MyLogs(string? clientId) =>
+        Content((await scope.ScopeToCurrentUser(context.WorkoutLogs, l => l.ClientId).CountAsync()).ToString());
+
+    // A clientId from the request is only a candidate: it is checked, never trusted.
+    [HttpPost("client-logs")]
+    public async Task<IActionResult> ClientLogs([FromForm] string clientId)
+    {
+        if (!await scope.CanAccessClientAsync(clientId))
+        {
+            return Forbid();
+        }
+
+        return Content((await context.WorkoutLogs.CountAsync(l => l.ClientId == clientId)).ToString());
+    }
+
+    // Missing and forbidden ids must look identical.
+    [HttpGet("log/{id:int}")]
+    public async Task<IActionResult> Log(int id)
+    {
+        var log = await scope.ScopeToCurrentUser(context.WorkoutLogs, l => l.ClientId).FirstOrDefaultAsync(l => l.Id == id);
+        return log is null ? Forbid() : Content(log.ExerciseName);
+    }
 }
 
 /// <summary>Signs a request in as Client, Trainer or Administrator from the X-Test-Role header.</summary>
@@ -98,9 +158,16 @@ public sealed class HealthTrackFactory : WebApplicationFactory<Program>
 
     private readonly string _environment;
     private readonly string _connectionString;
+    private readonly bool _useTestAuthentication;
 
-    public HealthTrackFactory(string environment = "Development")
+    /// <param name="environment">Hosting environment name.</param>
+    /// <param name="useTestAuthentication">
+    /// true (default): the X-Test-Role header scheme is the default authenticate scheme. false: only the real Identity
+    /// cookie flow exists, for login, lockout and logout tests.
+    /// </param>
+    public HealthTrackFactory(string environment = "Development", bool useTestAuthentication = true)
     {
+        _useTestAuthentication = useTestAuthentication;
         try
         {
             using var probe = new SqlConnection($"{LocalDb};Database=master");
@@ -130,22 +197,58 @@ public sealed class HealthTrackFactory : WebApplicationFactory<Program>
         {
             services.AddControllersWithViews().AddApplicationPart(typeof(TestController).Assembly);
 
-            services.AddAuthentication()
-                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
-            services.PostConfigure<AuthenticationOptions>(o => o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+            if (_useTestAuthentication)
+            {
+                services.AddAuthentication()
+                    .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+                services.PostConfigure<AuthenticationOptions>(o => o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+            }
         });
     }
 
     /// <summary>Client that does not follow redirects, optionally signed in as one of the AppRoles.</summary>
     public HttpClient CreateTestClient(string? role = null)
     {
-        var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        // https base address: the Identity cookie is Secure, so the client's cookie jar only returns it over https.
+        var client = CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            BaseAddress = new Uri("https://localhost")
+        });
         if (role is not null)
         {
             client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, role);
         }
 
         return client;
+    }
+
+    /// <summary>Creates a user in one role through UserManager and returns the user id.</summary>
+    public async Task<string> CreateUserAsync(
+        string email, string password, string role, bool isActive = true, bool lockoutEnabled = true)
+    {
+        using var scope = Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = new ApplicationUser
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            FullName = $"Test {role}",
+            DateOfBirth = new DateOnly(1990, 1, 1),
+            Gender = "Other",
+            HeightCm = 170m,
+            PrivacyConsentAt = DateTime.UtcNow,
+            IsActive = isActive
+        };
+        Assert.IsTrue((await users.CreateAsync(user, password)).Succeeded);
+        Assert.IsTrue((await users.AddToRoleAsync(user, role)).Succeeded);
+        if (!lockoutEnabled)
+        {
+            await users.SetLockoutEnabledAsync(user, false);
+        }
+
+        return user.Id;
     }
 
     protected override void Dispose(bool disposing)
