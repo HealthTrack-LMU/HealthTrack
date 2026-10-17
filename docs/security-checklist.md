@@ -12,6 +12,9 @@
 - [ ] Trainer-facing client data: check assignment (`IAccessScopeService.IsAssignedAsync` / `CanAccessClientAsync`), then call `IAuditService.Record(trainerId, clientId)` inside the service method, before returning data.
 - [ ] Notes, blood pressure, heart rate, appointment reasons and trainer feedback are encrypted inside the service (`IEncryptionService`), never in a controller, with a raw-column storage test.
 - [ ] Missing and forbidden records give the same response (`Forbid()`).
+- [ ] Call `IAuditService.Record` BEFORE staging other changes: it saves the whole context (or call it inside a transaction you own).
+- [ ] Pages are `no-store` globally. Do not add `[ResponseCache]` overrides that allow caching on authenticated pages.
+- [ ] Run the app with the `https` profile only.
 
 ## Guard tests that must stay green
 
@@ -25,3 +28,11 @@ Allowlists live at the top of `SourceScanTests` (Html.Raw, IgnoreAntiforgery, pr
 - BR-08 throwing-double test: `ReportService` works with an `IEncryptionService` that throws if called.
 - "Assigned trainer view creates exactly one audit row" and "unassigned trainer creates zero rows", against a real trainer-facing service method.
 - Real-URL Administrator 403 test, replacing the test-only route `/__test/clients/{clientId}/workout-logs`.
+
+## Known limitations (state them in the report/Viva)
+
+- Encryption has no associated data, so a ciphertext copied between rows or fields would still decrypt.
+- There is no key rotation: changing `Encryption:Key` makes existing encrypted data unreadable.
+- Seeded demo accounts use well-known passwords (the SRS requires them to be listed in the README). They are for demonstration only.
+- Registration reveals whether an email is already registered (needed for the unique-email rule).
+- There is no in-app "request deactivation" button; requests go to an Administrator (admin deactivation is REQ-FUNC-4.3, a later feature).
