@@ -9,7 +9,20 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Every unsafe-method request needs an anti-forgery token (REQ-NF-SEC-3.6); per-action attributes stay as documentation.
-builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+// Pages are never cached by the browser, so Back after logout cannot show health data; static files are not MVC and stay cacheable.
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    options.Filters.Add(new ResponseCacheAttribute { NoStore = true, Location = ResponseCacheLocation.None });
+});
+
+// The anti-forgery cookie follows the same rules as the auth cookie (REQ-NF-SEC-3.2, 3.6).
+builder.Services.AddAntiforgery(o =>
+{
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    o.Cookie.SameSite = SameSiteMode.Lax;
+});
 
 // AES-256-GCM encryption at rest (REQ-NF-SEC-3.3). A missing or invalid Encryption:Key stops the app at start-up with a readable message.
 builder.Services.AddOptions<EncryptionOptions>()
