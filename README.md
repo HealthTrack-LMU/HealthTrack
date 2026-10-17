@@ -82,18 +82,14 @@ dotnet user-secrets set "Encryption:Key" "<value>" --project HealthTrack.csproj
 
 > **Warning:** losing or changing `Encryption:Key` makes all existing encrypted data unreadable. Never commit or share the key, and keep a private backup of it. The app refuses to start when the key or the connection string is missing or invalid.
 
+Run the app with the `https` launch profile only (the `http` profile was removed): HTTP requests are redirected to HTTPS, so accept the development certificate first with `dotnet dev-certs https --trust`.
+
 ## Running the application
 
 Run with HTTPS (the browser opens automatically; otherwise open https://localhost:7277):
 
 ```bash
 dotnet run --project HealthTrack.csproj --launch-profile https
-```
-
-Run with HTTP only (no certificate needed), then open http://localhost:5219:
-
-```bash
-dotnet run --project HealthTrack.csproj --launch-profile http
 ```
 
 Reload automatically while editing:
@@ -138,7 +134,7 @@ Other pages (login, dashboards, plans and so on) appear as their components are 
 ### Common problems
 
 - **Port already in use:** stop the other running instance, or change the ports in `Properties/launchSettings.json`.
-- **Browser certificate warning:** run `dotnet dev-certs https --trust` again, or use the `http` profile.
+- **Browser certificate warning:** run `dotnet dev-certs https --trust` again, or restart the app after trusting the certificate.
 - **`dotnet ef` not found:** run `dotnet tool restore`.
 
 ## Seed accounts
@@ -151,7 +147,7 @@ The application seeds these accounts on startup for the Viva demonstration:
 | `trainer@healthtrack.local` | Trainer       | `Trainer@12345` |
 | `client@healthtrack.local`  | Client        | `Client@12345`  |
 
-> **Demo credentials only.** These passwords are public in this repository. Never use them, or accounts like them, anywhere other than a local demonstration database.
+> **Demo credentials only.** These passwords are public in this repository. Never use them, or accounts like them, anywhere other than a local demonstration database, and do not keep them in any real deployment.
 
 The demo Client is assigned to the demo Trainer and has a sample workout plan, diet plan and some logged history.
 
