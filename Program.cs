@@ -103,7 +103,8 @@ using (var scope = app.Services.CreateScope())
         await DbSeeder.SeedAsync(
             context,
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
-            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
+            scope.ServiceProvider.GetRequiredService<IEncryptionService>());
 
         // Optional extra administrator from user-secrets (SeedAdmin:Email / SeedAdmin:Password).
         await IdentitySeeder.SeedAsync(
