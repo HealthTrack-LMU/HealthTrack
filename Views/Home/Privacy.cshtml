@@ -1,6 +1,42 @@
 ﻿@{
-    ViewData["Title"] = "Privacy Policy";
+    ViewData["Title"] = "Privacy notice";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<section class="auth-card card" aria-labelledby="privacy-heading">
+    <div>
+        <h2 id="privacy-heading">Privacy notice</h2>
+        <p class="muted">How HealthTrack handles your data.</p>
+    </div>
+
+    <h3 class="h5">What we collect</h3>
+    <p>
+        Your account details: name, email, date of birth, gender and height. Also the health data you enter:
+        workouts, meals, body measurements, appointments and trainer feedback.
+    </p>
+
+    <h3 class="h5">How it is protected</h3>
+    <ul>
+        <li>Passwords are stored only as salted hashes.</li>
+        <li>Notes, blood pressure, heart rate, appointment reasons and trainer feedback are encrypted in storage.</li>
+        <li>The site is served over HTTPS.</li>
+    </ul>
+
+    <h3 class="h5">Who can see it</h3>
+    <ul>
+        <li>You see your own data.</li>
+        <li>A Trainer sees only the Clients assigned to them, and each Trainer view of a Client's data is recorded in an audit log.</li>
+        <li>Administrators see only totals, never individual entries.</li>
+    </ul>
+
+    <h3 class="h5">Sharing</h3>
+    <p>Your data is not shared outside the app.</p>
+
+    <h3 class="h5">Retention and deactivation</h3>
+    <p>
+        Records are kept while your account exists. To stop using HealthTrack, ask an Administrator to deactivate your
+        account. Deactivation keeps your history but hides the account from active lists.
+    </p>
+
+    <h3 class="h5">Not medical advice</h3>
+    <p>HealthTrack does not replace professional medical advice.</p>
+</section>
