@@ -57,7 +57,13 @@
             </div>
         </div>
 
-        <div class="form-check mt-3">
+        <p class="muted small mt-3 mb-2">
+            HealthTrack stores the health data you enter: workouts, meals and body measurements. Notes, blood pressure,
+            heart rate, appointment reasons and trainer feedback are encrypted in storage. Administrators see only
+            totals, never your individual entries. Your data is not shared outside the app, and you can ask an
+            Administrator to deactivate your account.
+        </p>
+        <div class="form-check">
             <input asp-for="PrivacyConsent" class="form-check-input" />
             <label asp-for="PrivacyConsent" class="form-check-label">
                 I agree to the <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener">privacy notice</a> and consent to
