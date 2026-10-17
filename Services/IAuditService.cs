@@ -11,5 +11,9 @@ public interface IAuditService
     /// Detail = client id. Every view is its own row. Throws ArgumentException for a blank id and lets database
     /// failures propagate, so callers never return client data without an audit trail.
     /// </summary>
+    /// <remarks>
+    /// This saves the whole scoped context, so it also commits any changes the caller already staged. Call it BEFORE
+    /// staging other changes in the same unit of work, or inside a transaction the caller owns.
+    /// </remarks>
     Task Record(string trainerId, string clientId);
 }
