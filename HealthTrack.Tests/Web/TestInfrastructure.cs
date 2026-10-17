@@ -121,12 +121,26 @@ public sealed class ScopeProbeController(IAccessScopeService scope, ApplicationD
     }
 }
 
+/// <summary>
+/// Test-only stand-in for a future client-data page (e.g. a client's workout logs): Client and Trainer roles only,
+/// then the ownership check. Registered only in the test host.
+/// </summary>
+[Route("__test/clients")]
+[Authorize(Roles = $"{AppRoles.Client},{AppRoles.Trainer}")]
+public sealed class ClientDataProbeController(IAccessScopeService scope) : Controller
+{
+    [HttpGet("{clientId}/workout-logs")]
+    public async Task<IActionResult> WorkoutLogs(string clientId) =>
+        await scope.CanAccessClientAsync(clientId) ? Content("logs") : Forbid();
+}
+
 /// <summary>Signs a request in as Client, Trainer or Administrator from the X-Test-Role header.</summary>
 public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "Test";
     public const string RoleHeader = "X-Test-Role";
+    public const string UserIdHeader = "X-Test-UserId";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -137,7 +151,7 @@ public sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions>
 
         var claims = new[]
         {
-            new Claim(ClaimTypes.NameIdentifier, $"test-{role}"),
+            new Claim(ClaimTypes.NameIdentifier, Request.Headers.TryGetValue(UserIdHeader, out var uid) ? uid.ToString() : $"test-{role}"),
             new Claim(ClaimTypes.Name, $"{role.ToString().ToLowerInvariant()}@test.local"),
             new Claim("FullName", $"Test {role}"),
             new Claim(ClaimTypes.Role, role.ToString())
