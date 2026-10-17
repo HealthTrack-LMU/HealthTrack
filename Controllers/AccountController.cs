@@ -16,6 +16,7 @@ public class AccountController(
     SignInManager<ApplicationUser> signInManager,
     ApplicationDbContext context,
     IAuditService audit,
+    TimeProvider time,
     IPasswordHasher<ApplicationUser> passwordHasher,
     ILogger<AccountController> logger) : Controller
 {
@@ -46,7 +47,7 @@ public class AccountController(
             DateOfBirth = model.DateOfBirth!.Value,
             Gender = model.Gender,
             HeightCm = model.HeightCm!.Value,
-            PrivacyConsentAt = DateTime.UtcNow,
+            PrivacyConsentAt = time.GetUtcNow().UtcDateTime,
             IsActive = true
         };
 
