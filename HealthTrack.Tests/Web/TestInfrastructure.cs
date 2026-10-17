@@ -198,6 +198,9 @@ public sealed class HealthTrackFactory : WebApplicationFactory<Program>
 
     public TestLoggerProvider Logs { get; } = new();
 
+    /// <summary>Optional fake clock; set before the first request.</summary>
+    public TimeProvider? Clock { get; set; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(_environment);
@@ -213,6 +216,11 @@ public sealed class HealthTrackFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            if (Clock is not null)
+            {
+                services.AddSingleton(Clock);
+            }
+
             services.AddControllersWithViews().AddApplicationPart(typeof(TestController).Assembly);
 
             if (_useTestAuthentication)
