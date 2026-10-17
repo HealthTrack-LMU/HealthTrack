@@ -30,7 +30,7 @@ public sealed partial class SourceScanTests
     // AdminUsersController uses CreateStaffViewModel, restricted to Trainer/Administrator by [AllowedValues] (BR-01).
     private static readonly string[] PrivilegedAllowList = ["CreateStaffViewModel.Role"];
 
-    private static readonly string Root = FindRoot();
+    internal static readonly string Root = FindRoot();
 
     private static string FindRoot()
     {
