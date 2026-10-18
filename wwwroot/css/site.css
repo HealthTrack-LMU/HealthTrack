@@ -332,3 +332,83 @@ body {
 .menu-trigger, .bell { background: var(--surface); border-radius: 999px; box-shadow: var(--shadow-sm); }
 .avatar { background: var(--peach); }
 
+/* Page header */
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
+.greeting h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 400; margin: 0; }
+.greeting h2 b { font-weight: 700; }
+.greeting p { margin: .15rem 0 0; }
+
+/* KPI cards */
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.25rem; margin-bottom: 1.25rem; }
+.kpi { background: var(--surface); border-radius: var(--radius); padding: 1.25rem; display: flex; flex-direction: column; gap: .35rem; box-shadow: var(--shadow-sm); }
+.kpi-icon { width: 2.6rem; height: 2.6rem; border-radius: 50%; display: grid; place-items: center; margin-bottom: .5rem; color: var(--text); }
+.kpi-label { font-size: .82rem; font-weight: 600; color: var(--text-muted); }
+.kpi-value { font-family: var(--font-display); font-size: 2.3rem; font-weight: 600; line-height: 1.1; letter-spacing: -.02em; }
+.kpi-text { font-size: 1.5rem; padding-block: .45rem; }
+.delta { align-self: flex-start; font-size: .75rem; font-weight: 600; padding: .15rem .6rem; border-radius: 999px; }
+.delta.up { background: var(--success-bg); color: #137A3F; }
+.delta.flat { background: var(--surface-sunken); color: var(--text-muted); }
+
+.tone-bg-sky { background: var(--sky); } .tone-bg-lime { background: var(--lime); }
+.tone-bg-peach { background: var(--peach); } .tone-bg-sand { background: var(--sand); }
+.tone-sky { background: #6FB5D6; } .tone-lime { background: #8DBE4B; } .tone-peach { background: #F4A58A; }
+
+/* Grids */
+.dash-grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 1.25rem; margin-bottom: 1.25rem; }
+.dash-grid-3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1199.98px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 991.98px) { .dash-grid, .dash-grid-3 { grid-template-columns: 1fr; } .content { padding: 1.25rem 1rem 2rem; } .topbar { padding: .75rem 1rem 0; } }
+@media (max-width: 575.98px) { .kpi-row { grid-template-columns: 1fr; } }
+
+/* Panels */
+.panel { background: var(--surface); padding: 1.4rem; }
+.panel h3 { font-size: 1.1rem; margin: 0 0 .9rem; }
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+.panel-head h3 { margin: 0; }
+.chip { background: #3E7C97; color: #fff; padding: .3rem .85rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+.chip-soft { background: var(--surface-sunken); color: var(--text); }
+
+.hero-card {
+  background: linear-gradient(160deg, var(--sky), #CDEBE4); border-radius: var(--radius); padding: 1.6rem; min-height: 15rem;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 1rem;
+}
+.hero-card h3 { font-size: 1.8rem; font-weight: 500; margin: 0 0 .4rem; }
+.hero-card p { margin: 0; color: #35546A; max-width: 28ch; }
+
+/* Weekly bars (aggregate chart; peak highlighted like the reference) */
+.week-bars { list-style: none; margin: 0; padding: 1rem 1rem 0; height: 15rem; display: grid; grid-template-columns: repeat(7, 1fr); gap: .75rem; align-items: end; border-radius: 18px; background: var(--surface-sunken); }
+.week-bars li { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .35rem; }
+.week-bars .bar { width: 100%; max-width: 2.6rem; height: calc((100% - 3.2rem) * var(--h) / 100%); min-height: .5rem; border-radius: 999px; background: var(--sky); transform-origin: bottom; animation: grow 600ms var(--ease-out) both; animation-delay: 250ms; }
+.week-bars .peak .bar { background: var(--pill-dark); }
+.bar-value { font-size: .75rem; font-weight: 700; opacity: 0; transition: opacity 160ms ease; }
+.week-bars .peak .bar-value, .week-bars li:hover .bar-value { opacity: 1; }
+.bar-day { font-size: .72rem; color: var(--text-muted); padding-bottom: .6rem; font-weight: 600; }
+@keyframes grow { from { transform: scaleY(.15); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .week-bars .bar { animation: none; } }
+
+.split-bar { display: flex; gap: 4px; height: .9rem; margin-bottom: 1rem; }
+.split-bar span { border-radius: 999px; min-width: .5rem; }
+.dot { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; margin-right: .6rem; }
+.stat-list, .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7rem; }
+.stat-list li { display: flex; justify-content: space-between; align-items: center; padding: .7rem 1rem; border-radius: 16px; background: var(--surface-sunken); }
+.stat-list b { font-size: 1.3rem; font-weight: 600; }
+
+.ring { --size: 9rem; position: relative; width: var(--size); height: var(--size); margin: .4rem auto 1rem; display: grid; place-items: center; }
+.ring::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(#7FB43A calc(var(--pct) * 1%), #ECECEC 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 14px), #000 calc(100% - 13px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 14px), #000 calc(100% - 13px));
+}
+.ring span { font-size: 2rem; font-weight: 500; color: var(--text); }
+.ring small { font-size: 1rem; }
+
+.bars li { display: grid; grid-template-columns: 5rem 1fr 1.6rem; align-items: center; gap: .6rem; }
+.bar-track { height: .7rem; background: #ECECEC; border-radius: 999px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: 999px; transform-origin: left; animation: grow-x 600ms var(--ease-out) both; animation-delay: 300ms; }
+@keyframes grow-x { from { transform: scaleX(.1); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bar-fill { animation: none; } }
+.tone-warm { background: #F4A58A; } .tone-green { background: #8DBE4B; } .tone-rose { background: #E58E8E; }
+.tone-blue { background: #6FB5D6; } .tone-mint { background: #5CC2A6; }
+.bars b { text-align: right; }
+
