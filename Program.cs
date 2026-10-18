@@ -33,7 +33,7 @@ builder.Services.AddSingleton<IEncryptionService, EncryptionService>();
 
 // One ApplicationDbContext per request, disposed at the end of it (REQ-NF-RELY-5.3).
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found. Set it with: dotnet user-secrets set \"ConnectionStrings:DefaultConnection\" \"<connection-string>\" --project HealthTrack.csproj (see appsettings.Sample.json).");
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found. Set it with: dotnet user-secrets set \"ConnectionStrings:DefaultConnection\" \"<connection-string>\" --project HealthTrack.csproj (see appsettings.Sample.json), or run scripts/setup-dev-secrets.ps1.");
 builder.Services.AddDbContext<ApplicationDbContext>(
     options => options.UseSqlServer(connectionString),
     ServiceLifetime.Scoped);
