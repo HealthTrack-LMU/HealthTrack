@@ -7,7 +7,7 @@
 :root {
   color-scheme: light;
 
-  --bg: #F4F8FC; --surface: #FFFFFF; --surface-alt: #EAF3FE; --surface-sunken: #EEF3F9;
+  --bg: #EFEFEF; --surface: #FFFFFF; --surface-alt: #E6F3FA; --surface-sunken: #EEF3F9;
   --border: #DEE7F1; --text: #0E1B32; --text-muted: #5B6B84;
   /* Prototype value #93A2B8 is too light for small text (about 2.6:1); darkened for readable contrast (REQ-NF-USAB-4.5). */
   --text-faint: #66758F;
@@ -268,3 +268,67 @@ code { color: var(--accent-ink); word-break: break-all; }
 .auth-card h2 { margin: 0; font-size: 1.4rem; }
 .auth-card .form-label { font-weight: 600; font-size: .84rem; }
 .auth-card .text-danger { font-size: .8rem; }
+
+/* ---------- "ui change": soft canvas, floating shell, pastel cards, restrained motion ---------- */
+:root {
+  --radius: 24px; --pill-dark: #121212;
+  --sky: #BEE3F3; --lime: #D4EBB0; --peach: #FDC6B0; --sand: #FBE3C2; --rose-soft: #F8D4D4;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+}
+
+body {
+  background:
+    radial-gradient(900px 520px at 88% -8%, #D9EEF8 0, transparent 62%),
+    radial-gradient(760px 520px at -6% 108%, #E6F2D8 0, transparent 58%),
+    #F1F2F4;
+  background-attachment: fixed;
+}
+
+/* Motion: entrance (fade + small rise, staggered by --i), press feedback, hover lift only where hover exists */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.reveal, .auth-card, .error-card, .intro-card, .content > .card {
+  animation: rise 420ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+.btn, .sidebar .nav-link, .kpi, .panel, .feature { transition: transform 160ms var(--ease-out), background-color 160ms ease, box-shadow 200ms ease, color 160ms ease; }
+.btn:active, .sidebar .nav-link:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) {
+  .kpi:hover, .panel:hover, .feature:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+}
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .auth-card, .error-card, .intro-card, .content > .card { animation: fade 200ms ease both; }
+  .btn:active, .sidebar .nav-link:active, .kpi:hover, .panel:hover, .feature:hover { transform: none; }
+}
+
+/* Shell */
+.content { max-width: 1480px; padding: 1.75rem 2rem 2.5rem; }
+.topbar { background: transparent; border-bottom: none; backdrop-filter: none; padding: 1rem 2rem .25rem; }
+.page-title { font-size: .85rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+.app-footer { background: transparent; border-top: none; padding: 1rem 2rem 1.5rem; }
+.public-bar { background: color-mix(in srgb, var(--surface) 80%, transparent); backdrop-filter: blur(10px); }
+
+.card, .panel { border: none; box-shadow: var(--shadow-sm); border-radius: var(--radius); }
+.btn-dark { --bs-btn-bg: var(--pill-dark); --bs-btn-border-color: var(--pill-dark); --bs-btn-hover-bg: #2a2a2a; --bs-btn-hover-border-color: #2a2a2a; --bs-btn-color: #fff; }
+.btn-primary { background: var(--pill-dark); color: #fff; --bs-btn-color: #fff; --bs-btn-hover-color: #fff; --bs-btn-active-color: #fff; box-shadow: none; }
+.btn-primary:hover, .btn-primary:active { background: #2a2a2a; box-shadow: var(--shadow-sm); }
+.btn-secondary { --bs-btn-bg: var(--surface); }
+
+.form-control, .form-select { padding: .65rem .9rem; border-radius: 14px; background: var(--surface-sunken); border-color: transparent; transition: background-color 160ms ease, box-shadow 160ms ease, border-color 160ms ease; }
+.form-control:focus, .form-select:focus { background: var(--surface); }
+.alert { border: none; border-radius: 16px; }
+
+/* Floating sidebar (lg+) */
+@media (min-width: 992px) {
+  .sidebar { top: 12px !important; bottom: 12px !important; left: 12px !important; border: none !important; border-radius: 28px !important; box-shadow: var(--shadow-sm); }
+  .sidebar + .main-col { margin-left: calc(var(--sidebar-width) + 24px); }
+}
+.sidebar .nav-link { border-radius: 999px; }
+.sidebar .nav-link:hover { background: var(--surface-sunken); }
+.sidebar .nav-link.active { background: var(--pill-dark); color: #fff; }
+.nav-label { padding-left: .8rem; }
+.brand .mark { background: var(--sky); border-radius: 50%; }
+.menu-trigger, .bell { background: var(--surface); border-radius: 999px; box-shadow: var(--shadow-sm); }
+.avatar { background: var(--peach); }
+
