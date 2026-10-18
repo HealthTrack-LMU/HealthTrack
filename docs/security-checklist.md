@@ -14,7 +14,7 @@
 - [ ] Missing and forbidden records give the same response (`Forbid()`).
 - [ ] Call `IAuditService.Record` BEFORE staging other changes: it saves the whole context (or call it inside a transaction you own).
 - [ ] Pages are `no-store` globally. Do not add `[ResponseCache]` overrides that allow caching on authenticated pages.
-- [ ] Run the app with the `https` profile only.
+- [ ] Run the app with either launch profile (`https` or `http`); both serve HTTPS and redirect HTTP to HTTPS.
 
 ## Guard tests that must stay green
 
