@@ -3,7 +3,9 @@
     ViewData["Title"] = "Create account";
 }
 
-<section class="auth-card card" aria-labelledby="auth-heading">
+<section class="auth-split auth-wide reveal" aria-labelledby="auth-heading">
+    <partial name="_AuthArt" />
+    <div class="auth-form-pane">
     <div>
         <h2 id="auth-heading">Create your account</h2>
         <p class="muted">Registration always creates a Client account.</p>
@@ -76,6 +78,7 @@
     </form>
 
     <p class="muted text-center mb-0">Already have an account? <a href="/Account/Login">Log in</a></p>
+    </div>
 </section>
 
 @section Scripts {
