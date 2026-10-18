@@ -111,6 +111,39 @@ public sealed class AuthorizationConventionTests
         Assert.IsEmpty(AdministratorProblems(typeof(SafeController)).ToList());
     }
 
+    // Actions that take a client id AND are meant for Administrators (aggregate use). Empty on purpose: BR-08 says none.
+    private static readonly string[] AdministratorClientIdAllowList = [];
+
+    private static bool TakesClientId(MethodInfo action) =>
+        action.GetParameters().Any(p => string.Equals(p.Name, "clientId", StringComparison.OrdinalIgnoreCase));
+
+    // Problems for actions of this controller that take a clientId and let an Administrator in.
+    private static IEnumerable<string> ClientIdProblems(Type controller) =>
+        Actions(controller).Where(TakesClientId)
+            .Where(a => !AdministratorClientIdAllowList.Contains($"{controller.Name}.{a.Name}"))
+            .SelectMany(a => AdministratorProblems(controller).Where(p => p.StartsWith($"{controller.Name}.{a.Name} ", StringComparison.Ordinal)));
+
+    [TestMethod]
+    public void ActionsWithClientIdParameter_NeverAllowAdministrator()
+    {
+        var problems = WebControllers().SelectMany(ClientIdProblems).ToList();
+
+        Assert.IsEmpty(problems, "Administrator-reachable actions with a clientId parameter (BR-08): " + string.Join("; ", problems));
+    }
+
+    [TestMethod]
+    public void ClientIdCheck_FlagsAnAdministratorReachableAction()
+    {
+        Assert.IsNotEmpty(ClientIdProblems(typeof(ClientIdLeakController)).ToList());
+        Assert.IsEmpty(ClientIdProblems(typeof(SafeClientIdController)).ToList());
+    }
+
+    [Authorize(Roles = "Client,Administrator")]
+    private sealed class ClientIdLeakController : Controller { public IActionResult Show(string clientId) => View(); }
+
+    [Authorize(Roles = "Client,Trainer")]
+    private sealed class SafeClientIdController : Controller { public IActionResult Show(string clientId) => View(); }
+
     [Authorize(Roles = "Client,Administrator")]
     private sealed class LeakyAdminController : Controller { public IActionResult Index() => View(); }
 

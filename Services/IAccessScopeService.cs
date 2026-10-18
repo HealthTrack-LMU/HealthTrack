@@ -28,6 +28,9 @@ public interface IAccessScopeService
     /// </summary>
     Task<bool> CanAccessClientAsync(string? clientId, CancellationToken cancellationToken = default);
 
+    /// <summary>True when the Client is currently assigned to that Trainer (Users.TrainerId); blank or unknown ids give false.</summary>
+    Task<bool> IsAssignedAsync(string? trainerId, string? clientId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Restricts a query to rows the current user may see, inside the SQL: a Client gets own rows, a Trainer the rows of
     /// currently assigned Clients, everyone else (Administrators included) nothing. A row that is missing and a row that
