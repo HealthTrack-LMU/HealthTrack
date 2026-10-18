@@ -63,6 +63,17 @@ HealthTrack is a role-based personal health and fitness web application built wi
 
 ## Local setup
 
+The quickest way: run the setup script once per machine and Windows user, then start the app. It sets the LocalDB connection string and generates the encryption key, only for keys that are missing, and prints just "set" or "already set":
+
+```powershell
+.\scripts\setup-dev-secrets.ps1
+dotnet run --project HealthTrack.csproj --launch-profile https
+```
+
+Both `--launch-profile https` and `--launch-profile http` serve HTTPS (https://localhost:7277) and redirect HTTP (http://localhost:5219) to HTTPS; both set `ASPNETCORE_ENVIRONMENT=Development`, which is what loads user-secrets.
+
+User-secrets are stored per user and per machine (outside the repository), so every developer and every computer needs to run the script once. The manual steps below do the same thing.
+
 Secrets never go into committed files. `appsettings.Sample.json` shows the structure with placeholders only. Run these once per machine from the repository folder (the web project already has a `UserSecretsId`, so `init` is only needed on a fresh project):
 
 ```bash
@@ -82,7 +93,7 @@ dotnet user-secrets set "Encryption:Key" "<value>" --project HealthTrack.csproj
 
 > **Warning:** losing or changing `Encryption:Key` makes all existing encrypted data unreadable. Never commit or share the key, and keep a private backup of it. The app refuses to start when the key or the connection string is missing or invalid.
 
-Run the app with the `https` launch profile only (the `http` profile was removed): HTTP requests are redirected to HTTPS, so accept the development certificate first with `dotnet dev-certs https --trust`.
+Both launch profiles serve HTTPS, and HTTP requests are redirected to HTTPS, so accept the development certificate first with `dotnet dev-certs https --trust`.
 
 ## Running the application
 
