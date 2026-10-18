@@ -412,3 +412,18 @@ body {
 .tone-blue { background: #6FB5D6; } .tone-mint { background: #5CC2A6; }
 .bars b { text-align: right; }
 
+/* Home features, coming-soon, auth and error cards */
+.intro-card { margin: 2.5rem auto 1.5rem; padding: 2.5rem 2rem; max-width: 640px; background: linear-gradient(160deg, #fff, #EAF5FB); }
+.intro-card h2 { font-size: 2.2rem; }
+.feature-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; max-width: 960px; margin: 0 auto; }
+@media (max-width: 767.98px) { .feature-row { grid-template-columns: 1fr; } }
+.feature { border-radius: var(--radius); padding: 1.4rem; }
+.feature h3 { font-size: 1.2rem; margin: 0 0 .3rem; }
+.feature p { margin: 0; color: #3b4a60; }
+
+.soon-card { max-width: 520px; margin: 3rem auto; text-align: center; align-items: center; padding: 2.5rem 2rem; }
+.soon-icon { width: 4rem; height: 4rem; border-radius: 50%; display: grid; place-items: center; background: var(--sky); margin-bottom: .75rem; }
+.auth-card { border-radius: 28px; box-shadow: var(--shadow); padding: 2rem; }
+.auth-card-narrow { background: linear-gradient(180deg, #fff, #F7FBFD); }
+.error-card { padding: 2.5rem 2rem; }
+
