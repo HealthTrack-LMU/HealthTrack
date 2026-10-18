@@ -427,3 +427,79 @@ body {
 .auth-card-narrow { background: linear-gradient(180deg, #fff, #F7FBFD); }
 .error-card { padding: 2.5rem 2rem; }
 
+/* ---------- Bottom dashboard panels: same pastel + dark-highlight language as the cards above ---------- */
+:root { --surface-sunken: #F1F3F6; --sky-d: #8CCBE6; --lime-d: #B6DB82; --peach-d: #F9AE90; --sand-d: #F2CD95; --rose-d: #EDA9A9; }
+.tone-sky { background: var(--sky-d); } .tone-lime { background: var(--lime-d); } .tone-peach { background: var(--peach-d); }
+.tone-warm { background: var(--peach-d); } .tone-green { background: var(--lime-d); } .tone-rose { background: var(--rose-d); }
+.tone-blue { background: var(--sky-d); } .tone-mint { background: var(--sand-d); }
+
+.dash-grid-3 .panel { display: flex; flex-direction: column; }
+.dash-grid-3 .panel-head { margin-bottom: 1.1rem; }
+.dash-grid-3 .panel-head h3 { font-size: 1.15rem; }
+
+.split-bar { height: 1.1rem; padding: 3px; background: var(--surface-sunken); border-radius: 999px; gap: 3px; }
+.stat-list li { padding: .75rem 1rem; }
+.stat-list .row-sky { background: color-mix(in srgb, var(--sky) 55%, #fff); }
+.stat-list .row-lime { background: color-mix(in srgb, var(--lime) 55%, #fff); }
+.stat-list .row-peach { background: color-mix(in srgb, var(--peach) 55%, #fff); }
+.stat-list b { font-family: var(--font-display); font-size: 1.5rem; }
+
+/* Ring sits on a sky disc like the hero card; dark arc echoes the highlighted weekly bar */
+.ring { --size: 10.5rem; margin: .2rem auto 1.1rem; background: color-mix(in srgb, var(--sky) 45%, #fff); border-radius: 50%; }
+.ring::before { inset: 14px; background: conic-gradient(var(--pill-dark) calc(var(--pct) * 1%), #fff 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); }
+.ring span { font-family: var(--font-display); font-size: 2.2rem; font-weight: 600; }
+.dash-grid-3 .panel > .muted.text-center { margin-top: auto; }
+
+.bars { gap: .55rem; }
+.bars li { grid-template-columns: 5.2rem 1fr 2rem; padding: .55rem .75rem; border-radius: 16px; background: var(--surface-sunken); }
+.bar-track { height: .9rem; background: #fff; }
+.bars b { background: var(--pill-dark); color: #fff; border-radius: 999px; text-align: center; font-size: .75rem; line-height: 1.5rem; }
+
+/* Sticky top bar: frosted so scrolled cards don't collide with its text */
+.topbar { background: color-mix(in srgb, #F1F2F4 82%, transparent); backdrop-filter: blur(12px); }
+
+/* ---------- Bottom row, playful: tinted cards, icon bubbles, floating shapes, springy pills, animated ring ---------- */
+@property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
+@keyframes ring-fill { from { --p: 0; } }
+@keyframes drift { from { transform: translate(0, 0); } to { transform: translate(-10px, 12px); } }
+
+.panel.tint { position: relative; overflow: hidden; isolation: isolate; box-shadow: var(--shadow-sm); }
+.panel.tint > * { position: relative; z-index: 1; }
+.tint-sky  { background: linear-gradient(160deg, #C9E7F6, #E6F4FB); }
+.tint-lime { background: linear-gradient(160deg, #D8EDBC, #F0F8E2); }
+.tint-sand { background: linear-gradient(160deg, #FADFBC, #FEF1DE); }
+/* two soft floating shapes per card */
+.panel.tint::before, .panel.tint::after { content: ""; position: absolute; z-index: 0; border-radius: 50%; background: rgba(255, 255, 255, .45); animation: drift 6s ease-in-out infinite alternate; }
+.panel.tint::before { width: 9rem; height: 9rem; right: -3rem; top: -3.5rem; }
+.panel.tint::after { width: 4.5rem; height: 4.5rem; left: -1.2rem; bottom: -1.5rem; animation-duration: 8s; background: rgba(255, 255, 255, .35); }
+@media (prefers-reduced-motion: reduce) { .panel.tint::before, .panel.tint::after { animation: none; } }
+
+.panel-title { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.panel-ico { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: #fff; display: grid; place-items: center; color: var(--text); box-shadow: 0 6px 14px -6px rgba(14, 27, 50, .3); }
+.tint .chip-soft { background: rgba(255, 255, 255, .85); color: var(--text); }
+
+/* Pills: white glass rows that nudge on hover */
+.tint .stat-list li, .tint .bars li { background: rgba(255, 255, 255, .78); backdrop-filter: blur(4px); box-shadow: 0 6px 14px -10px rgba(14, 27, 50, .35); }
+.tint .stat-list .row-sky, .tint .stat-list .row-lime, .tint .stat-list .row-peach { background: rgba(255, 255, 255, .78); }
+.tint .stat-list li, .tint .bars li { transition: transform 200ms var(--ease-out), box-shadow 200ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .tint .stat-list li:hover, .tint .bars li:hover { transform: translateX(4px) scale(1.01); box-shadow: 0 12px 22px -12px rgba(14, 27, 50, .4); }
+}
+.tint .split-bar { background: rgba(255, 255, 255, .6); }
+.dot { width: .85rem; height: .85rem; box-shadow: 0 0 0 4px rgba(255, 255, 255, .85); margin-right: .8rem; }
+.tint .bar-track { background: rgba(14, 27, 50, .07); }
+.tint .bars b { background: var(--pill-dark); }
+
+/* Ring: arc fills on load; track is a translucent white so it reads on any tint */
+.ring { --p: var(--pct); --track: #ECECEC; background: none; border-radius: 0; animation: ring-fill 900ms var(--ease-out) both; animation-delay: 300ms; }
+.ring::before {
+  inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--pill-dark) calc(var(--p) * 1%), var(--track) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 16px), #000 calc(100% - 15px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 16px), #000 calc(100% - 15px));
+}
+.ring::after { content: ""; position: absolute; inset: 16px; border-radius: 50%; background: #fff; box-shadow: 0 10px 22px -10px rgba(14, 27, 50, .35); }
+.ring span { z-index: 1; }
+.tint .ring { --track: rgba(255, 255, 255, .8); }
+@media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+

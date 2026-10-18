@@ -1,5 +1,21 @@
+@model AdminKpiViewModel
 @{
     ViewData["Title"] = "Administrator dashboard";
+    var name = User.FindFirst("FullName")?.Value ?? "Administrator";
+    var totalUsers = Model.Clients + Model.Trainers + Model.Administrators;
+    var totalAppointments = Model.AppointmentsByStatus.Sum(s => s.Count);
+    var pending = Model.AppointmentsByStatus.FirstOrDefault(s => s.Status == "Pending").Count;
+    var activePct = totalUsers == 0 ? 0 : (int)Math.Round(100.0 * Model.ActiveUsers7Days / totalUsers);
+    var maxLogs = Math.Max(1, Model.LogsPerDay.Max());
+    var peakDay = Model.LogsPerDay.ToList().IndexOf(Model.LogsPerDay.Max());
+    string[] days = ["S", "M", "T", "W", "T", "F", "S"];
+    string[] tones = ["warm", "green", "rose", "blue", "mint"];
+
+    // Static single-path icons, constants only (never user data).
+    void Ico(string d)
+    {
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="@d" /></svg>
+    }
 }
 
 @if (TempData["StatusMessage"] is string status)
@@ -7,7 +23,112 @@
     <div class="alert alert-success" role="status">@status</div>
 }
 
-<section class="card">
-    <h2>Administrator dashboard</h2>
-    <p class="muted mb-0">System counts, assignments and recent activity will appear here.</p>
-</section>
+<div class="page-head reveal" style="--i:0">
+    <div class="greeting">
+        <h2><b>Hello,</b> @name</h2>
+        <p class="muted">@DateTime.Now.ToString("dddd, d MMM yyyy") &middot; Sample data while the UI is being built</p>
+    </div>
+    <a class="btn btn-dark" href="/Admin/Users/Create">
+        @{ Ico("M12 5v14M5 12h14"); }
+        Add staff account
+    </a>
+</div>
+
+<div class="kpi-row">
+    <article class="kpi reveal" style="--i:1">
+        <span class="kpi-icon tone-bg-sky">@{ Ico("M9 4.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M18 4.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM15.5 12.2c2.6.4 4.5 2.6 4.5 5.3"); }</span>
+        <span class="kpi-label">Total users</span>
+        <b class="kpi-value">@totalUsers</b>
+        <span class="delta up">+2 this month</span>
+    </article>
+    <article class="kpi reveal" style="--i:2">
+        <span class="kpi-icon tone-bg-lime">@{ Ico("M3 12h4l3-8 4 16 3-8h4"); }</span>
+        <span class="kpi-label">Active users (7 days)</span>
+        <b class="kpi-value">@Model.ActiveUsers7Days</b>
+        <span class="delta up">@activePct% of all users</span>
+    </article>
+    <article class="kpi reveal" style="--i:3">
+        <span class="kpi-icon tone-bg-peach">@{ Ico("M12 20V10M18 20V4M6 20v-6"); }</span>
+        <span class="kpi-label">Logs this week</span>
+        <b class="kpi-value">@Model.LogsThisWeek</b>
+        <span class="delta up">+6% vs last week</span>
+    </article>
+    <article class="kpi reveal" style="--i:4">
+        <span class="kpi-icon tone-bg-sand">@{ Ico("M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4"); }</span>
+        <span class="kpi-label">Pending appointments</span>
+        <b class="kpi-value">@pending</b>
+        <span class="delta flat">of @totalAppointments total</span>
+    </article>
+</div>
+
+<div class="dash-grid">
+    <section class="panel chart-panel reveal" style="--i:5" aria-labelledby="week-title">
+        <div class="panel-head">
+            <div>
+                <h3 id="week-title">Logs this week</h3>
+                <p class="muted mb-0">Entries recorded per day (totals only)</p>
+            </div>
+            <span class="chip chip-soft">@Model.LogsThisWeek total</span>
+        </div>
+        <ol class="week-bars" role="img" aria-label="Logs per day: @string.Join(", ", Model.LogsPerDay)">
+            @for (var d = 0; d < Model.LogsPerDay.Count; d++)
+            {
+                var h = 100 * Model.LogsPerDay[d] / maxLogs;
+                <li class="@(d == peakDay ? "peak" : null)" style="--h:@h%">
+                    <span class="bar-value">@Model.LogsPerDay[d]</span>
+                    <span class="bar"></span>
+                    <span class="bar-day">@days[d]</span>
+                </li>
+            }
+        </ol>
+    </section>
+
+    <section class="hero-card reveal" style="--i:6" aria-labelledby="hero-title">
+        <span class="chip">Overview</span>
+        <div>
+            <h3 id="hero-title">Keep HealthTrack<br />running smoothly</h3>
+            <p>Review accounts, assignments and platform activity in one place.</p>
+        </div>
+        <a class="btn btn-dark" href="/Admin/Users">Manage users</a>
+    </section>
+</div>
+
+<div class="dash-grid dash-grid-3">
+    <section class="panel tint tint-sky reveal" style="--i:7" aria-labelledby="roles-title">
+        <div class="panel-head"><div class="panel-title"><span class="panel-ico">@{ Ico("M9 4.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M18 4.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM15.5 12.2c2.6.4 4.5 2.6 4.5 5.3"); }</span><h3 id="roles-title">Users by role</h3></div><span class="chip chip-soft">@totalUsers users</span></div>
+        <div class="split-bar" aria-hidden="true">
+            <span class="tone-sky" style="flex:@Model.Clients"></span>
+            <span class="tone-lime" style="flex:@Model.Trainers"></span>
+            <span class="tone-peach" style="flex:@Model.Administrators"></span>
+        </div>
+        <ul class="stat-list">
+            <li class="row-sky"><span><i class="dot tone-sky"></i>Clients</span><b>@Model.Clients</b></li>
+            <li class="row-lime"><span><i class="dot tone-lime"></i>Trainers</span><b>@Model.Trainers</b></li>
+            <li class="row-peach"><span><i class="dot tone-peach"></i>Administrators</span><b>@Model.Administrators</b></li>
+        </ul>
+    </section>
+
+    <section class="panel tint tint-lime reveal" style="--i:8" aria-labelledby="active-title">
+        <div class="panel-head"><div class="panel-title"><span class="panel-ico">@{ Ico("M3 12h4l3-8 4 16 3-8h4"); }</span><h3 id="active-title">Active users</h3></div><span class="chip chip-soft">last 7 days</span></div>
+        <div class="ring" style="--pct:@activePct" role="img" aria-label="@activePct percent of users active in the last 7 days">
+            <span>@activePct<small>%</small></span>
+        </div>
+        <p class="muted text-center mb-0">Signed in during the last 7 days</p>
+    </section>
+
+    <section class="panel tint tint-sand reveal" style="--i:9" aria-labelledby="appts-title">
+        <div class="panel-head"><div class="panel-title"><span class="panel-ico">@{ Ico("M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4"); }</span><h3 id="appts-title">Appointments by status</h3></div><span class="chip chip-soft">@totalAppointments total</span></div>
+        <ul class="bars">
+            @for (var i = 0; i < Model.AppointmentsByStatus.Count; i++)
+            {
+                var (label, count) = Model.AppointmentsByStatus[i];
+                var width = totalAppointments == 0 ? 0 : 100 * count / totalAppointments;
+                <li>
+                    <span class="bar-label">@label</span>
+                    <span class="bar-track"><span class="bar-fill tone-@tones[i % tones.Length]" style="width:@width%"></span></span>
+                    <b>@count</b>
+                </li>
+            }
+        </ul>
+    </section>
+</div>
