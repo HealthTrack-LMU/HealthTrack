@@ -50,5 +50,20 @@ namespace HealthTrack.Controllers
             var performanceData = await _reportService.GetClientPerformanceReportAsync(userId, start, end);
             return View("Index", performanceData);
         }
+
+        [HttpGet]
+        public async Task<IActionResult> ExportCsv(string? startDate, string? endDate)
+        {
+            string? userId = _userManager.GetUserId(User);
+            if (string.IsNullOrEmpty(userId)) return Challenge();
+
+            DateOnly start = string.IsNullOrEmpty(startDate) ? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)) : DateOnly.Parse(startDate);
+            DateOnly end = string.IsNullOrEmpty(endDate) ? DateOnly.FromDateTime(DateTime.UtcNow) : DateOnly.Parse(endDate);
+
+            var performanceData = await _reportService.GetClientPerformanceReportAsync(userId, start, end);
+            var csvBytes = ReportService.GenerateClientPerformanceCsv(performanceData);
+
+            return File(csvBytes, "text/csv", $"ClientPerformance_{start:yyyyMMdd}_{end:yyyyMMdd}.csv");
+        }
     }
 }

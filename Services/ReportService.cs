@@ -68,9 +68,6 @@ namespace HealthTrack.Services
             return reportList;
         }
 
-        /// <summary>
-        /// Retrieves popular routine rankings (REQ-FUNC-7.5)[cite: 22, 23].
-        /// </summary>
         public async Task<List<PopularRoutineDto>> GetPopularRoutinesAsync(string userId, bool isAdmin)
         {
             IQueryable<WorkoutLog> query = _context.WorkoutLogs;
@@ -102,9 +99,6 @@ namespace HealthTrack.Services
                 .ToList();
         }
 
-        /// <summary>
-        /// Retrieves engagement statistics for Administrators (REQ-FUNC-7.6, BR-08)[cite: 10, 23].
-        /// </summary>
         public async Task<EngagementStatsDto> GetEngagementStatsAsync()
         {
             DateTime oneWeekAgo = DateTime.UtcNow.AddDays(-7);
@@ -135,6 +129,19 @@ namespace HealthTrack.Services
                 AverageLogsPerActiveClient = Math.Round(avgLogsPerClient, 1),
                 AppointmentsPerTrainer = appointmentsPerTrainer
             };
+        }
+
+        public static byte[] GenerateClientPerformanceCsv(IEnumerable<ClientPerformanceDto> data)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Client,Adherence,Weight Change,Workouts,Calories Burned");
+
+            foreach (var item in data)
+            {
+                sb.AppendLine($"\"{item.ClientName}\",\"{item.Adherence}\",\"{item.WeightChange}\",{item.WorkoutsCount},{item.CaloriesBurned}");
+            }
+
+            return System.Text.Encoding.UTF8.GetBytes(sb.ToString());
         }
     }
 
