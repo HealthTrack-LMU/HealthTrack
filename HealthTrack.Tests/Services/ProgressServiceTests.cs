@@ -1,36 +1,59 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using HealthTrack.Services;
+using HealthTrack.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
-[TestClass]
-public class ProgressServiceTests
+namespace HealthTrack.Tests.Services
 {
-    private readonly ProgressService _progressService = new ProgressService();
-
-    [TestMethod]
-    public void CalculateBmi_ValidWeightAndHeight_ReturnsExpectedBmi()
+    [TestClass]
+    public class ProgressServiceTests
     {
-        // Arrange (Given a Client logs weight 70 kg and height 175 cm)
-        decimal weightKg = 70m;
-        decimal heightCm = 175m;
+        private readonly ProgressService _progressService = new ProgressService(null!);
 
-        // Act
-        decimal bmi = _progressService.CalculateBmi(weightKg, heightCm);
+        [TestMethod]
+        public void CalculateBmi_ValidWeightAndHeight_ReturnsExpectedBmi()
+        {
+            decimal weightKg = 70m;
+            decimal heightCm = 175m;
 
-        // Assert (Then BMI is 22.9)
-        Assert.AreEqual(22.9m, bmi);
-    }
+            decimal bmi = _progressService.CalculateBmi(weightKg, heightCm);
 
-    [TestMethod]
-    [DataRow(50.0, 170, 17.3, "Underweight")]
-    [DataRow(70.0, 175, 22.9, "Normal")]
-    [DataRow(80.0, 170, 27.7, "Overweight")]
-    [DataRow(95.0, 165, 34.9, "Obese")]
-    public void GetBmiCategory_BoundaryValues_ReturnsCorrectCategory(double weight, double height, double expectedBmi, string expectedCategory)
-    {
-        decimal bmi = _progressService.CalculateBmi((decimal)weight, (decimal)height);
-        string category = _progressService.GetBmiCategory(bmi);
+            Assert.AreEqual(22.9m, bmi);
+        }
 
-        Assert.AreEqual((decimal)expectedBmi, bmi);
-        Assert.AreEqual(expectedCategory, category);
+        [TestMethod]
+        [DataRow(50.0, 170, 17.3, "Underweight")]
+        [DataRow(70.0, 175, 22.9, "Normal")]
+        [DataRow(80.0, 170, 27.7, "Overweight")]
+        [DataRow(95.0, 165, 34.9, "Obese")]
+        public void GetBmiCategory_BoundaryValues_ReturnsCorrectCategory(double weight, double height, double expectedBmi, string expectedCategory)
+        {
+            decimal bmi = _progressService.CalculateBmi((decimal)weight, (decimal)height);
+            string category = _progressService.GetBmiCategory(bmi);
+
+            Assert.AreEqual((decimal)expectedBmi, bmi);
+            Assert.AreEqual(expectedCategory, category);
+        }
+
+        [TestMethod]
+        public void GetWeightTrend_90DayRange_ExcludesOlderPoints()
+        {
+            string clientId = "client-test-id";
+            DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+            
+            var measurements = new List<HealthMeasurement>
+            {
+                new HealthMeasurement { ClientId = clientId, MeasuredOn = today.AddDays(-100), WeightKg = 80m, HeightCm = 175m },
+                new HealthMeasurement { ClientId = clientId, MeasuredOn = today.AddDays(-60), WeightKg = 75m, HeightCm = 175m },
+                new HealthMeasurement { ClientId = clientId, MeasuredOn = today.AddDays(-5), WeightKg = 72m, HeightCm = 175m }
+            };
+
+            var trendData = _progressService.FilterWeightTrend(measurements, 90);
+
+            Assert.AreEqual(2, trendData.Count);
+            Assert.IsTrue(trendData.All(m => m.MeasuredOn >= today.AddDays(-90)));
+        }
     }
 }
