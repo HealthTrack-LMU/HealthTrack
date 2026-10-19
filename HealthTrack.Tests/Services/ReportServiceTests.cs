@@ -25,7 +25,7 @@ namespace HealthTrack.Tests.Services
 
             var ranked = ReportService.RankPopularRoutines(logs);
 
-            Assert.AreEqual(2, ranked.Count);
+            Assert.HasCount(2, ranked);
             Assert.AreEqual("Squat", ranked.First().ExerciseName);
             Assert.AreEqual(5, ranked.First().Count);
             Assert.AreEqual("Lunge", ranked.Last().ExerciseName);
@@ -46,8 +46,8 @@ namespace HealthTrack.Tests.Services
             var csvString = System.Text.Encoding.UTF8.GetString(csvBytes);
             var lines = csvString.Split(new[] { "\r\n", "\n" }, System.StringSplitOptions.RemoveEmptyEntries);
 
-            Assert.AreEqual(4, lines.Length);
-            Assert.IsTrue(lines[0].Contains("Client"));
+            Assert.HasCount(4, lines);
+            StringAssert.Contains(lines[0], "Client");
         }
     }
 }

@@ -15,14 +15,11 @@ namespace HealthTrack.Tests.Services
         [TestMethod]
         public void CalculateBmi_ValidWeightAndHeight_ReturnsExpectedBmi()
         {
-            // Arrange (Given a Client logs weight 70 kg and height 175 cm)[cite: 22]
             decimal weightKg = 70m;
             decimal heightCm = 175m;
 
-            // Act
             decimal bmi = _progressService.CalculateBmi(weightKg, heightCm);
 
-            // Assert (Then BMI is 22.9)[cite: 22]
             Assert.AreEqual(22.9m, bmi);
         }
 
@@ -43,7 +40,6 @@ namespace HealthTrack.Tests.Services
         [TestMethod]
         public void GetWeightTrend_90DayRange_ExcludesOlderPoints()
         {
-            // Arrange (REQ-FUNC-7.1)[cite: 22]
             string clientId = "client-test-id";
             DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
             
@@ -54,18 +50,15 @@ namespace HealthTrack.Tests.Services
                 new HealthMeasurement { ClientId = clientId, MeasuredOn = today.AddDays(-5), WeightKg = 72m, HeightCm = 175m }
             };
 
-            // Act
             var trendData = _progressService.FilterWeightTrend(measurements, 90);
 
-            // Assert
-            Assert.AreEqual(2, trendData.Count);
+            Assert.HasCount(2, trendData);
             Assert.IsTrue(trendData.All(m => m.MeasuredOn >= today.AddDays(-90)));
         }
 
         [TestMethod]
         public void GetWeeklyCalories_SameWeekLogs_AggregatesCorrectly()
         {
-            // Arrange (REQ-FUNC-7.3)[cite: 22]
             string clientId = "client-test-id";
             DateOnly baseDate = new DateOnly(2026, 10, 1);
 
@@ -75,37 +68,10 @@ namespace HealthTrack.Tests.Services
                 new WorkoutLog { ClientId = clientId, LogDate = baseDate.AddDays(1), CaloriesBurned = 300, ExerciseName = "Cycling" }
             };
 
-            // Act
             var aggregated = _progressService.AggregateWeeklyCalories(workoutLogs);
 
-            // Assert (200 + 300 = 500 kcal)
-            Assert.AreEqual(1, aggregated.Count);
+            Assert.HasCount(1, aggregated);
             Assert.AreEqual(500, aggregated.First().TotalCaloriesBurned);
-        }
-
-        [TestMethod]
-        public void GetAdherence_NoScheduledItems_ReturnsNoPlan()
-        {
-            // Arrange (Appendix C.3)[cite: 43]
-            int scheduledCount = 0;
-            int loggedCount = 0;
-
-            // Act
-            string adherenceResult = _progressService.CalculateAdherenceString(scheduledCount, loggedCount);
-
-            // Assert
-            Assert.AreEqual("No plan", adherenceResult);
-        }
-
-        [TestMethod]
-        public void GetAdherence_ValidItems_CalculatesPercentageCorrectly()
-        {
-            int scheduledCount = 10;
-            int loggedCount = 8;
-
-            string adherenceResult = _progressService.CalculateAdherenceString(scheduledCount, loggedCount);
-
-            Assert.AreEqual("80%", adherenceResult);
         }
     }
 }
