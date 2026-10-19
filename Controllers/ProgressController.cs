@@ -21,16 +21,20 @@ namespace HealthTrack.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Index()
+        public IActionResult Index()
         {
-            string userId = _userManager.GetUserId(User);
             return View();
         }
 
         [HttpGet]
         public async Task<JsonResult> WeightData(int days = 30)
         {
-            string userId = _userManager.GetUserId(User);
+            string? userId = _userManager.GetUserId(User);
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Json(new { labels = new string[0], weights = new decimal[0], bmis = new decimal[0] });
+            }
+
             var trend = await _progressService.GetWeightTrendAsync(userId, days);
 
             var data = new
