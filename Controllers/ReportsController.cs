@@ -21,10 +21,25 @@ namespace HealthTrack.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> Index(string? startDate, string? endDate)
+        public async Task<IActionResult> Index(string? startDate, string? endDate, string tab = "performance")
         {
             string? userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId)) return Challenge();
+
+            bool isAdmin = User.IsInRole("Administrator");
+            ViewBag.IsAdmin = isAdmin;
+            ViewBag.ActiveTab = tab;
+
+            if (tab == "routines")
+            {
+                var routines = await _reportService.GetPopularRoutinesAsync(userId, isAdmin);
+                return View("Routines", routines);
+            }
+            else if (tab == "engagement" && isAdmin)
+            {
+                var stats = await _reportService.GetEngagementStatsAsync();
+                return View("Engagement", stats);
+            }
 
             DateOnly start = string.IsNullOrEmpty(startDate) ? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)) : DateOnly.Parse(startDate);
             DateOnly end = string.IsNullOrEmpty(endDate) ? DateOnly.FromDateTime(DateTime.UtcNow) : DateOnly.Parse(endDate);
@@ -33,8 +48,7 @@ namespace HealthTrack.Controllers
             ViewBag.EndDate = end.ToString("yyyy-MM-dd");
 
             var performanceData = await _reportService.GetClientPerformanceReportAsync(userId, start, end);
-
-            return View(performanceData);
+            return View("Index", performanceData);
         }
     }
 }
