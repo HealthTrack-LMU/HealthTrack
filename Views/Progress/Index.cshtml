@@ -1,17 +1,177 @@
-<div class="card shadow-sm p-4">
-    <h4 class="font-weight-bold">Current BMI</h4>
-    <div class="text-center my-3">
-        <h1 class="display-4 font-weight-bold text-dark">@Model.CurrentBmi</h1>
-        <span class="badge badge-success px-3 py-2">@Model.BmiCategory range</span>
+@{
+    ViewData["Title"] = "My Progress";
+}
+
+<div class="container-fluid mt-4">
+    <h2>My progress</h2>
+    <p class="text-muted">Trends calculated from your logged measurements — never typed in directly[cite: 10, 22, 33].</p>
+
+    <div class="row">
+        <!-- Weight & BMI Trend Chart Card -->
+        <div class="col-lg-8 mb-4">
+            <div class="card shadow-sm p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="font-weight-bold">Weight & BMI trend</h4>
+                    <div class="btn-group btn-group-toggle" data-toggle="buttons">
+                        <button type="button" class="btn btn-outline-secondary active range-btn" data-days="30">30d</button>
+                        <button type="button" class="btn btn-outline-secondary range-btn" data-days="90">90d</button>
+                        <button type="button" class="btn btn-outline-secondary range-btn" data-days="365">1y</button>
+                    </div>
+                </div>
+                <canvas id="weightTrendChart" height="120"></canvas>
+            </div>
+        </div>
+
+        <!-- Current BMI Tile Card -->
+        <div class="col-lg-4 mb-4">
+            <div class="card shadow-sm p-4 text-center">
+                <h4 class="font-weight-bold mb-3">Current BMI</h4>
+                <h1 class="display-4 font-weight-bold text-dark" id="currentBmiValue">--</h1>
+                <span class="badge badge-success px-3 py-2 mb-3" id="currentBmiCategory">Loading...</span>
+                
+                <div class="progress mb-2" style="height: 10px;">
+                    <div class="bg-info" style="width: 25%"></div>
+                    <div class="bg-success" style="width: 25%"></div>
+                    <div class="bg-warning" style="width: 25%"></div>
+                    <div class="bg-danger" style="width: 25%"></div>
+                </div>
+                <small class="text-muted d-block text-left">
+                    BMI = weight (kg) / height (m)². Calculated from your latest measurement[cite: 22, 42].
+                </small>
+            </div>
+        </div>
     </div>
-    <!-- Visual spectrum bar indicator -->
-    <div class="progress" style="height: 10px;">
-        <div class="bg-info" style="width: 25%"></div>
-        <div class="bg-success" style="width: 25%"></div>
-        <div class="bg-warning" style="width: 25%"></div>
-        <div class="bg-danger" style="width: 25%"></div>
+
+    <!-- Row for Calorie Charts -->
+    <div class="row mt-4">
+        <!-- Weekly Calories Burned Bar Chart -->
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow-sm p-4">
+                <h4 class="font-weight-bold mb-3">Calories burned per week</h4>
+                <canvas id="weeklyCaloriesChart" height="140"></canvas>
+                <div id="weeklyCaloriesEmpty" class="text-center text-muted py-4" style="display:none;">
+                    No workout logs found for this period[cite: 23].
+                </div>
+            </div>
+        </div>
+
+        <!-- Daily Calories Consumed vs Target Chart -->
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow-sm p-4">
+                <h4 class="font-weight-bold mb-3">Calories consumed vs target</h4>
+                <canvas id="dailyCaloriesChart" height="140"></canvas>
+                <div id="dailyCaloriesEmpty" class="text-center text-muted py-4" style="display:none;">
+                    No meal logs found for this period[cite: 23].
+                </div>
+            </div>
+        </div>
     </div>
-    <small class="text-muted mt-2 d-block">
-        BMI = weight (kg) $\div$ height (m)$^2$. Calculated from your latest measurement (@Model.LatestWeight kg at @Model.LatestHeight cm).
-    </small>
 </div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        let ctx = document.getElementById('weightTrendChart').getContext('2d');
+        let weightChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Weight (kg)',
+                    data: [],
+                    borderColor: '#007bff',
+                    backgroundColor: 'rgba(0, 123, 255, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.1
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { beginAtZero: false }
+                }
+            }
+        });
+
+        function loadWeightData(days) {
+            $.get('/Progress/WeightData', { days: days }, function (res) {
+                weightChart.data.labels = res.labels;
+                weightChart.data.datasets[0].data = res.weights;
+                weightChart.update();
+
+                if (res.weights.length > 0) {
+                    let latestBmi = res.bmis[res.bmis.length - 1];
+                    $('#currentBmiValue').text(latestBmi);
+                    
+                    let category = 'Normal';
+                    let badgeClass = 'badge-success';
+                    if (latestBmi < 18.5) {
+                        category = 'Underweight';
+                        badgeClass = 'badge-info';
+                    } else if (latestBmi >= 25.0 && latestBmi <= 29.9) {
+                        category = 'Overweight';
+                        badgeClass = 'badge-warning';
+                    } else if (latestBmi >= 30.0) {
+                        category = 'Obese';
+                        badgeClass = 'badge-danger';
+                    }
+                    $('#currentBmiCategory').text(category + ' range').removeClass().addClass('badge px-3 py-2 mb-3 ' + badgeClass);
+                }
+            });
+        }
+
+        $('.range-btn').click(function() {
+            $('.range-btn').removeClass('active');
+            $(this).addClass('active');
+            loadWeightData($(this).data('days'));
+        });
+
+        loadWeightData(30);
+
+        // Weekly Calories Burned Chart
+        let weeklyCtx = document.getElementById('weeklyCaloriesChart').getContext('2d');
+        let weeklyChart = new Chart(weeklyCtx, {
+            type: 'bar',
+            data: { labels: [], datasets: [{ label: 'Calories Burned (kcal)', data: [], backgroundColor: '#28a745' }] },
+            options: { responsive: true }
+        });
+
+        $.get('/Progress/WeeklyCaloriesData', function (res) {
+            if (res.labels.length === 0) {
+                $('#weeklyCaloriesChart').hide();
+                $('#weeklyCaloriesEmpty').show();
+            } else {
+                weeklyChart.data.labels = res.labels;
+                weeklyChart.data.datasets[0].data = res.data;
+                weeklyChart.update();
+            }
+        });
+
+        // Daily Calories Consumed vs Target Chart
+        let dailyCtx = document.getElementById('dailyCaloriesChart').getContext('2d');
+        let dailyChart = new Chart(dailyCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'Consumed (kcal)', data: [], borderColor: '#dc3545', fill: false },
+                    { label: 'Target (kcal)', data: [], borderColor: '#6c757d', borderDash: [5, 5], fill: false }
+                ]
+            },
+            options: { responsive: true }
+        });
+
+        $.get('/Progress/DailyCaloriesData', function (res) {
+            if (res.labels.length === 0) {
+                $('#dailyCaloriesChart').hide();
+                $('#dailyCaloriesEmpty').show();
+            } else {
+                dailyChart.data.labels = res.labels;
+                dailyChart.data.datasets[0].data = res.consumed;
+                dailyChart.data.datasets[1].data = res.target;
+                dailyChart.update();
+            }
+        });
+    </script>
+}

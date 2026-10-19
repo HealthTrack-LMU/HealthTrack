@@ -46,5 +46,36 @@ namespace HealthTrack.Controllers
 
             return Json(data);
         }
+
+        [HttpGet]
+        public async Task<JsonResult> WeeklyCaloriesData()
+        {
+            string? userId = _userManager.GetUserId(User);
+            if (string.IsNullOrEmpty(userId)) return Json(new { labels = new string[0], data = new int[0] });
+
+            var weekly = await _progressService.GetWeeklyCaloriesAsync(userId);
+
+            return Json(new
+            {
+                labels = weekly.Select(w => w.WeekLabel).ToArray(),
+                data = weekly.Select(w => w.TotalCaloriesBurned).ToArray()
+            });
+        }
+
+        [HttpGet]
+        public async Task<JsonResult> DailyCaloriesData()
+        {
+            string? userId = _userManager.GetUserId(User);
+            if (string.IsNullOrEmpty(userId)) return Json(new { labels = new string[0], consumed = new int[0], target = new int[0] });
+
+            var daily = await _progressService.GetDailyCalorieComparisonAsync(userId);
+
+            return Json(new
+            {
+                labels = daily.Select(d => d.Date).ToArray(),
+                consumed = daily.Select(d => d.CaloriesConsumed).ToArray(),
+                target = daily.Select(d => d.CalorieTarget).ToArray()
+            });
+        }
     }
 }
