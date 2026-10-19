@@ -109,6 +109,21 @@ namespace HealthTrack.Services
             }).OrderBy(d => d.Date).ToList();
         }
 
+        /// <summary>
+        /// Calculates plan adherence percentage according to Appendix C.3.
+        /// If no items were scheduled, returns "No plan".
+        /// </summary>
+        public string CalculateAdherenceString(int scheduledCount, int loggedCount)
+        {
+            if (scheduledCount <= 0)
+            {
+                return "No plan";
+            }
+
+            int percentage = (int)Math.Round((double)loggedCount / scheduledCount * 100);
+            return $"{percentage}%";
+        }
+
         public List<HealthMeasurement> FilterWeightTrend(IEnumerable<HealthMeasurement> measurements, int days)
         {
             DateOnly cutoffDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-days));

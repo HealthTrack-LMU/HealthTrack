@@ -82,5 +82,30 @@ namespace HealthTrack.Tests.Services
             Assert.AreEqual(1, aggregated.Count);
             Assert.AreEqual(500, aggregated.First().TotalCaloriesBurned);
         }
+
+        [TestMethod]
+        public void GetAdherence_NoScheduledItems_ReturnsNoPlan()
+        {
+            // Arrange (Appendix C.3)[cite: 43]
+            int scheduledCount = 0;
+            int loggedCount = 0;
+
+            // Act
+            string adherenceResult = _progressService.CalculateAdherenceString(scheduledCount, loggedCount);
+
+            // Assert
+            Assert.AreEqual("No plan", adherenceResult);
+        }
+
+        [TestMethod]
+        public void GetAdherence_ValidItems_CalculatesPercentageCorrectly()
+        {
+            int scheduledCount = 10;
+            int loggedCount = 8;
+
+            string adherenceResult = _progressService.CalculateAdherenceString(scheduledCount, loggedCount);
+
+            Assert.AreEqual("80%", adherenceResult);
+        }
     }
 }

@@ -1,0 +1,66 @@
+@model IEnumerable<HealthTrack.Services.ClientPerformanceDto>
+
+@{
+    ViewData["Title"] = "Reports";
+}
+
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2>Reports</h2>
+            <p class="text-muted">Filter by period and export when you need a copy[cite: 57].</p>
+        </div>
+        <form method="get" class="form-inline">
+            <input type="date" name="startDate" value="@ViewBag.StartDate" class="form-control mr-2" />
+            <input type="date" name="endDate" value="@ViewBag.EndDate" class="form-control mr-2" />
+            <button type="submit" class="btn btn-outline-primary mr-2">Filter</button>
+            <a href="#" class="btn btn-outline-secondary">Export CSV</a>
+        </form>
+    </div>
+
+    <ul class="nav nav-tabs mb-4">
+        <li class="nav-item">
+            <a class="nav-link active font-weight-bold" href="#">Client performance</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link text-muted" href="#">Popular routines</a>
+        </li>
+    </ul>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="thead-light">
+                    <tr>
+                        <th>CLIENT</th>
+                        <th>ADHERENCE</th>
+                        <th>WEIGHT CHANGE</th>
+                        <th>WORKOUTS</th>
+                        <th>CALORIES BURNED</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-4">No performance records found for this period[cite: 23].</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var item in Model)
+                        {
+                            <tr>
+                                <td class="font-weight-bold">@item.ClientName</td>
+                                <td>@item.Adherence</td>
+                                <td>@item.WeightChange</td>
+                                <td>@item.WorkoutsCount</td>
+                                <td>@item.CaloriesBurned.ToString("N0")</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
