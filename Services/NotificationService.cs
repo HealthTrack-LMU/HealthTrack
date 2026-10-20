@@ -17,6 +17,10 @@ namespace HealthTrack.Services
             _context = context;
         }
 
+        /// <summary>
+        /// Adds a notification, reminder, or event alert (REQ-FUNC-8.1, 8.2, BR-10).
+        /// If a reminderKey is provided, enforces duplicate protection. Alerts with a null/empty key are always added.
+        /// </summary>
         public async Task<bool> AddAsync(string userId, NotificationType type, string message, string? reminderKey = null)
         {
             if (!string.IsNullOrEmpty(reminderKey))
@@ -26,7 +30,7 @@ namespace HealthTrack.Services
 
                 if (exists)
                 {
-                    return false;
+                    return false; // Prevent duplication for reminders with keys
                 }
             }
 
@@ -49,6 +53,7 @@ namespace HealthTrack.Services
             }
             catch (DbUpdateException)
             {
+                // Catch unique-index constraint violation and treat as already created
                 _context.Entry(notification).State = EntityState.Detached;
                 return false;
             }
@@ -64,7 +69,6 @@ namespace HealthTrack.Services
 
             foreach (var appt in upcomingAppointments)
             {
-                // Updated to use StartUtc from Appointment.cs
                 var appTime = appt.StartUtc; 
                 if (appTime > nowUtc)
                 {

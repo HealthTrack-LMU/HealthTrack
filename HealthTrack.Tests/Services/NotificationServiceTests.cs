@@ -1,6 +1,9 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.EntityFrameworkCore;
 using HealthTrack.Services;
 using HealthTrack.Models;
+using HealthTrack.Data;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -25,6 +28,62 @@ namespace HealthTrack.Tests.Services
 
             Assert.IsFalse(added);
             Assert.HasCount(1, notifications);
+        }
+
+        [TestMethod]
+        public async Task GenerateDueReminders_MultipleCalls_CreatesOnlyOne24HourReminder()
+        {
+            var dbOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase(databaseName: "HealthTrack_ReminderTest_" + Guid.NewGuid())
+                .Options;
+
+            using var context = new ApplicationDbContext(dbOptions);
+            var service = new NotificationService(context);
+
+            string userId = "client-test-id";
+            DateTime now = DateTime.UtcNow;
+
+            var appointment = new Appointment
+            {
+                Id = 10,
+                ClientId = userId,
+                StartUtc = now.AddHours(23),
+                Status = AppointmentStatus.Approved
+            };
+            context.Appointments.Add(appointment);
+            await context.SaveChangesAsync();
+
+            await service.GenerateDueRemindersAsync(userId, now);
+            await service.GenerateDueRemindersAsync(userId, now);
+            await service.GenerateDueRemindersAsync(userId, now);
+
+            int reminderCount = await context.Notifications
+                .CountAsync(n => n.UserId == userId && n.ReminderKey == "APPT-24-10");
+
+            Assert.AreEqual(1, reminderCount);
+        }
+
+        [TestMethod]
+        public async Task AddAlert_NewWorkoutPlan_CreatesClientNotification()
+        {
+            var dbOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase(databaseName: "HealthTrack_AlertTest_" + Guid.NewGuid())
+                .Options;
+
+            using var context = new ApplicationDbContext(dbOptions);
+            var service = new NotificationService(context);
+
+            string clientId = "client-alert-id";
+            string message = "Your trainer has assigned a new workout plan.";
+
+            await service.AddAsync(clientId, default, message, reminderKey: null);
+
+            var notification = await context.Notifications
+                .FirstOrDefaultAsync(n => n.UserId == clientId);
+
+            Assert.IsNotNull(notification);
+            Assert.AreEqual(message, notification.Message);
+            Assert.IsNull(notification.ReminderKey);
         }
 
         [TestMethod]
