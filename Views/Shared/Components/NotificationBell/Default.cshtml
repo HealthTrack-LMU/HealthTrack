@@ -1,0 +1,11 @@
+@model int
+
+<a href="/Notifications" class="position-relative text-dark text-decoration-none me-3">
+    <i class="bi bi-bell-fill fs-5"></i>
+    @if (Model > 0)
+    {
+        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+            @Model
+        </span>
+    }
+</a>

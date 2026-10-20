@@ -100,5 +100,30 @@ namespace HealthTrack.Tests.Services
 
             Assert.AreEqual(2, unread);
         }
+
+        [TestMethod]
+        public async Task MarkAllReadAsync_SetsUnreadCountToZero()
+        {
+            var dbOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase(databaseName: "HealthTrack_MarkReadTest_" + Guid.NewGuid())
+                .Options;
+
+            using var context = new ApplicationDbContext(dbOptions);
+            var service = new NotificationService(context);
+
+            string userId = "user-unread-id";
+            context.Notifications.AddRange(
+                new Notification { UserId = userId, Message = "Test 1", IsRead = false },
+                new Notification { UserId = userId, Message = "Test 2", IsRead = false }
+            );
+            await context.SaveChangesAsync();
+
+            // Act
+            await service.MarkAllReadAsync(userId);
+
+            // Assert
+            int unreadCount = await service.UnreadCountAsync(userId);
+            Assert.AreEqual(0, unreadCount);
+        }
     }
 }
