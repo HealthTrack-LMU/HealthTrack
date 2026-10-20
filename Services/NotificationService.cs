@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Mail;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using HealthTrack.Data;
 using HealthTrack.Models;
 
@@ -11,17 +13,15 @@ namespace HealthTrack.Services
     public class NotificationService
     {
         private readonly ApplicationDbContext _context;
+        private readonly IConfiguration? _configuration;
 
-        public NotificationService(ApplicationDbContext context)
+        public NotificationService(ApplicationDbContext context, IConfiguration? configuration = null)
         {
             _context = context;
+            _configuration = configuration;
         }
 
-        /// <summary>
-        /// Adds a notification, reminder, or event alert (REQ-FUNC-8.1, 8.2, BR-10).
-        /// If a reminderKey is provided, enforces duplicate protection. Alerts with a null/empty key are always added.
-        /// </summary>
-        public async Task<bool> AddAsync(string userId, NotificationType type, string message, string? reminderKey = null)
+        public async Task<bool> AddAsync(string userId, NotificationType type, string message, string? reminderKey = null, string? emailSubject = null)
         {
             if (!string.IsNullOrEmpty(reminderKey))
             {
@@ -30,7 +30,7 @@ namespace HealthTrack.Services
 
                 if (exists)
                 {
-                    return false; // Prevent duplication for reminders with keys
+                    return false;
                 }
             }
 
@@ -49,11 +49,16 @@ namespace HealthTrack.Services
             try
             {
                 await _context.SaveChangesAsync();
+
+                if (!string.IsNullOrEmpty(emailSubject))
+                {
+                    await TrySendEmailAsync(userId, emailSubject, message);
+                }
+
                 return true;
             }
             catch (DbUpdateException)
             {
-                // Catch unique-index constraint violation and treat as already created
                 _context.Entry(notification).State = EntityState.Detached;
                 return false;
             }
@@ -76,14 +81,39 @@ namespace HealthTrack.Services
 
                     if (timeUntil.TotalHours >= 23 && timeUntil.TotalHours <= 25)
                     {
-                        await AddAsync(userId, defaultType, $"Reminder: You have an appointment in 24 hours ({appTime:g}).", $"APPT-24-{appt.Id}");
+                        await AddAsync(userId, defaultType, $"Reminder: You have an appointment in 24 hours ({appTime:g}).", $"APPT-24-{appt.Id}", "Appointment Reminder");
                     }
 
                     if (timeUntil.TotalMinutes >= 45 && timeUntil.TotalMinutes <= 75)
                     {
-                        await AddAsync(userId, defaultType, $"Reminder: You have an appointment in 1 hour ({appTime:t}).", $"APPT-1-{appt.Id}");
+                        await AddAsync(userId, defaultType, $"Reminder: You have an appointment in 1 hour ({appTime:t}).", $"APPT-1-{appt.Id}", "Appointment Reminder");
                     }
                 }
+            }
+        }
+
+        private async Task TrySendEmailAsync(string userId, string subject, string body)
+        {
+            try
+            {
+                if (_configuration == null) return;
+                string? smtpHost = _configuration["Smtp:Host"];
+                if (string.IsNullOrEmpty(smtpHost)) return;
+
+                var user = await _context.Users.FindAsync(userId);
+                if (string.IsNullOrEmpty(user?.Email)) return;
+
+                int port = int.TryParse(_configuration["Smtp:Port"], out var p) ? p : 587;
+                string? senderEmail = _configuration["Smtp:SenderEmail"] ?? "noreply@healthtrack.local";
+
+                using var client = new SmtpClient(smtpHost, port);
+                var mailMessage = new MailMessage(senderEmail, user.Email, subject, body);
+                
+                await client.SendMailAsync(mailMessage);
+            }
+            catch
+            {
+                // Never fail request if email dispatch fails
             }
         }
 

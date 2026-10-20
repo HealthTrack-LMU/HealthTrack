@@ -23,7 +23,7 @@ namespace HealthTrack.Tests.Services
                 new Notification { UserId = userId, ReminderKey = key, Message = "Reminder 1", IsRead = false }
             };
 
-            var serviceMockable = new NotificationService(null!);
+            var serviceMockable = new NotificationService(null!, null);
             bool added = serviceMockable.TryAddNotificationInMemory(notifications, userId, (NotificationType)0, "Reminder 2", key);
 
             Assert.IsFalse(added);
@@ -38,7 +38,7 @@ namespace HealthTrack.Tests.Services
                 .Options;
 
             using var context = new ApplicationDbContext(dbOptions);
-            var service = new NotificationService(context);
+            var service = new NotificationService(context, null);
 
             string userId = "client-test-id";
             DateTime now = DateTime.UtcNow;
@@ -71,7 +71,7 @@ namespace HealthTrack.Tests.Services
                 .Options;
 
             using var context = new ApplicationDbContext(dbOptions);
-            var service = new NotificationService(context);
+            var service = new NotificationService(context, null);
 
             string clientId = "client-alert-id";
             string message = "Your trainer has assigned a new workout plan.";
@@ -87,6 +87,29 @@ namespace HealthTrack.Tests.Services
         }
 
         [TestMethod]
+        public async Task MarkAllReadAsync_SetsUnreadCountToZero()
+        {
+            var dbOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase(databaseName: "HealthTrack_MarkReadTest_" + Guid.NewGuid())
+                .Options;
+
+            using var context = new ApplicationDbContext(dbOptions);
+            var service = new NotificationService(context, null);
+
+            string userId = "user-unread-id";
+            context.Notifications.AddRange(
+                new Notification { UserId = userId, Message = "Test 1", IsRead = false },
+                new Notification { UserId = userId, Message = "Test 2", IsRead = false }
+            );
+            await context.SaveChangesAsync();
+
+            await service.MarkAllReadAsync(userId);
+
+            int unreadCount = await service.UnreadCountAsync(userId);
+            Assert.AreEqual(0, unreadCount);
+        }
+
+        [TestMethod]
         public void UnreadCount_CalculatesCorrectly()
         {
             var notifications = new List<Notification>
@@ -99,31 +122,6 @@ namespace HealthTrack.Tests.Services
             int unread = NotificationService.GetUnreadCountInMemory(notifications);
 
             Assert.AreEqual(2, unread);
-        }
-
-        [TestMethod]
-        public async Task MarkAllReadAsync_SetsUnreadCountToZero()
-        {
-            var dbOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
-                .UseInMemoryDatabase(databaseName: "HealthTrack_MarkReadTest_" + Guid.NewGuid())
-                .Options;
-
-            using var context = new ApplicationDbContext(dbOptions);
-            var service = new NotificationService(context);
-
-            string userId = "user-unread-id";
-            context.Notifications.AddRange(
-                new Notification { UserId = userId, Message = "Test 1", IsRead = false },
-                new Notification { UserId = userId, Message = "Test 2", IsRead = false }
-            );
-            await context.SaveChangesAsync();
-
-            // Act
-            await service.MarkAllReadAsync(userId);
-
-            // Assert
-            int unreadCount = await service.UnreadCountAsync(userId);
-            Assert.AreEqual(0, unreadCount);
         }
     }
 }
