@@ -1,0 +1,86 @@
+{
+  "client": {
+    "weightKg": 72.4,
+    "bmi": 23.1,
+    "bmiCategory": "Healthy weight",
+    "caloriesBurned7Days": 1870,
+    "caloriesToday": 1030,
+    "calorieTarget": 2200,
+    "workoutTitle": "Upper body",
+    "workout": [
+      { "exercise": "Bench press", "detail": "3 × 10", "done": true },
+      { "exercise": "Seated row", "detail": "3 × 12", "done": true },
+      { "exercise": "Shoulder press", "detail": "3 × 10", "done": false },
+      { "exercise": "Plank", "detail": "3 × 45 s", "done": false }
+    ],
+    "meals": [
+      { "meal": "Breakfast", "food": "Oats and berries", "kcal": 420, "logged": true },
+      { "meal": "Lunch", "food": "Chicken grain bowl", "kcal": 610, "logged": true },
+      { "meal": "Snack", "food": "Greek yoghurt and almonds", "kcal": 250, "logged": false },
+      { "meal": "Dinner", "food": "Salmon, rice, greens", "kcal": 680, "logged": false }
+    ],
+    "appointments": [
+      { "day": "23", "month": "Oct", "time": "Thu 10:00", "title": "Check-in", "provider": "Tara Trainer", "status": "Approved" },
+      { "day": "27", "month": "Oct", "time": "Mon 09:30", "title": "Form review", "provider": "Tara Trainer", "status": "Pending" },
+      { "day": "30", "month": "Oct", "time": "Thu 15:30", "title": "Plan review", "provider": "Tara Trainer", "status": "Approved" },
+      { "day": "04", "month": "Nov", "time": "Tue 11:00", "title": "Nutrition check", "provider": "Tara Trainer", "status": "Pending" },
+      { "day": "06", "month": "Nov", "time": "Thu 10:00", "title": "Check-in", "provider": "Tara Trainer", "status": "Approved" },
+      { "day": "13", "month": "Nov", "time": "Thu 10:00", "title": "Check-in", "provider": "Tara Trainer", "status": "Pending" }
+    ],
+    "unreadCount": 3,
+    "notices": [
+      { "text": "Your appointment on 23 Oct was approved", "time": "2 h ago", "tone": "green" },
+      { "text": "New workout plan assigned: Upper body", "time": "Yesterday", "tone": "blue" },
+      { "text": "Reminder: log your evening meal", "time": "Yesterday", "tone": "sand" }
+    ],
+    "feedback": {
+      "message": "Great consistency this week. Add a short walk on rest days and keep logging your meals.",
+      "trainer": "Tara Trainer",
+      "when": "2 days ago"
+    },
+    "weights30Days": [
+      74.1, 74.0, 74.2, 73.9, 73.8, 73.9, 73.6, 73.7, 73.5, 73.4, 73.6, 73.3, 73.2, 73.3, 73.1,
+      73.0, 73.2, 72.9, 72.8, 72.9, 72.7, 72.8, 72.6, 72.7, 72.5, 72.6, 72.4, 72.5, 72.3, 72.4
+    ]
+  },
+  "trainer": {
+    "clients": [
+      { "id": "1", "name": "Alex Keller", "plan": "Strength block", "weightKg": 81.2, "bmi": 25.1, "adherence": 86, "lastLog": "Today" },
+      { "id": "2", "name": "Maya Rossi", "plan": "Fat-loss plan", "weightKg": 68.4, "bmi": 24.2, "adherence": 74, "lastLog": "Yesterday" },
+      { "id": "3", "name": "Sam Turner", "plan": "Mobility basics", "weightKg": 92.0, "bmi": 29.4, "adherence": 41, "lastLog": "6 days ago" },
+      { "id": "4", "name": "Priya Nair", "plan": "Endurance 10K", "weightKg": 57.3, "bmi": 21.0, "adherence": 93, "lastLog": "Today" },
+      { "id": "5", "name": "Leo Brandt", "plan": "Strength block", "weightKg": 77.8, "bmi": 23.8, "adherence": 58, "lastLog": "3 days ago" }
+    ],
+    "requests": [
+      { "name": "Alex Keller", "day": "23", "month": "Oct", "time": "Thu 10:00", "kind": "Check-in" },
+      { "name": "Maya Rossi", "day": "24", "month": "Oct", "time": "Fri 14:30", "kind": "Plan review" },
+      { "name": "Sam Turner", "day": "27", "month": "Oct", "time": "Mon 09:00", "kind": "Check-in" }
+    ]
+  },
+  "admin": {
+    "clients": 5,
+    "trainers": 2,
+    "administrators": 1,
+    "activeUsers7Days": 6,
+    "appointmentsByStatus": [
+      { "status": "Pending", "count": 3 },
+      { "status": "Approved", "count": 4 },
+      { "status": "Rejected", "count": 1 },
+      { "status": "Cancelled", "count": 2 },
+      { "status": "Completed", "count": 9 }
+    ],
+    "dayLabels": [ "Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue" ],
+    "logsPerDay": [ 4, 7, 5, 9, 6, 12, 5 ],
+    "workoutLogs": 22,
+    "mealLogs": 18,
+    "measurementLogs": 8,
+    "unassignedClients": [ "Jordan Lee", "Nina Petrova" ],
+    "recentActivity": [
+      { "user": "client@healthtrack.local", "action": "Login", "when": "5 min ago" },
+      { "user": "trainer@healthtrack.local", "action": "TrainerViewedClient", "when": "12 min ago" },
+      { "user": "admin@healthtrack.local", "action": "AdminCreateUser", "when": "1 h ago" },
+      { "user": "maya@healthtrack.local", "action": "LoginFailed", "when": "2 h ago" },
+      { "user": "trainer@healthtrack.local", "action": "Logout", "when": "3 h ago" }
+    ]
+  }
+}

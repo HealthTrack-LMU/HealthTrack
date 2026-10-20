@@ -626,7 +626,7 @@ body {
 
 /* Assigned clients as roomy pastel cards (replaces the flat table rows) */
 .client-table { display: flex; flex-direction: column; gap: .8rem; }
-.ct-head, .ct-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, .7fr) auto; align-items: center; gap: 1rem; }
+.ct-head, .ct-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, .7fr) auto; align-items: center; gap: 1rem; }
 .ct-head { padding: 0 1.4rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-faint); font-weight: 700; }
 .ct-row { --row: var(--surface-sunken); padding: .95rem 1.4rem; border-radius: 26px; background: var(--row); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 8px 18px -14px rgba(14, 27, 50, .35); transition: transform 200ms var(--ease-out), box-shadow 200ms ease; }
 .ct-row.lvl-high { --row: color-mix(in srgb, var(--lime) 45%, #fff); }
@@ -656,6 +656,7 @@ body {
 @media (max-width: 991.98px) {
   .ct-head { display: none; }
   .ct-row { grid-template-columns: 1fr auto; }
+  .ct-body { grid-column: 1 / -1; }
   .ct-adh { grid-column: 1; } .ct-last { grid-column: 2; }
   .ct-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
@@ -747,3 +748,30 @@ body {
 .form-check-input:focus { border-color: var(--pill-dark); box-shadow: 0 0 0 3px rgba(18, 18, 18, .12); }
 .content:has(.auth-split) { display: flex; align-items: center; justify-content: center; }
 .content:has(.auth-split) .auth-split { width: 100%; margin-block: 0; }
+
+/* Dashboard additions: per-item log links, appointment status, client weight/BMI, unassigned tint */
+.todo-list .log-link { margin-left: auto; flex: none; --bs-btn-padding-y: .25rem; --bs-btn-padding-x: .75rem; --bs-btn-font-size: .74rem; }
+.appt-status { flex: none; font-size: .72rem; padding: .2rem .65rem; }
+.ct-body b { display: block; font-size: .9rem; line-height: 1.2; }
+.ct-body small { display: block; font-size: .76rem; color: var(--text-muted); }
+.tint-peach { background: linear-gradient(160deg, #FCD9CB, #FEEFE8); }
+.kpi .kcal-bar { margin-top: .5rem; background: var(--surface-sunken); }
+.appt-status.chip-soft { background: var(--sand); }
+
+/* Today's plan fills the row height; each block ends with a progress footer */
+.today-card { display: flex; flex-direction: column; }
+.today-card .today-grid { flex: 1; }
+.today-foot { margin-top: auto; padding-top: 1.1rem; display: flex; flex-direction: column; gap: .5rem; font-size: .82rem; color: var(--text-muted); }
+.today-foot b { color: var(--text); font-size: 1.05rem; }
+.today-block .today-foot .kcal-bar { margin-top: 0; }
+
+/* Admin: compact logs-by-type row under the weekly chart */
+.log-types { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+.log-types li { display: flex; flex-direction: column; gap: .15rem; padding: .75rem .9rem; border-radius: 16px; }
+.log-types span { display: flex; align-items: center; gap: .45rem; font-size: .8rem; color: var(--text-muted); }
+.log-types b { font-family: var(--font-display); font-size: 1.5rem; font-weight: 600; line-height: 1.1; }
+.log-types small { font-size: .72rem; color: var(--text-muted); }
+.lt-sky { background: color-mix(in srgb, var(--sky) 45%, #fff); }
+.lt-lime { background: color-mix(in srgb, var(--lime) 45%, #fff); }
+.lt-peach { background: color-mix(in srgb, var(--peach) 40%, #fff); }
+@media (max-width: 575.98px) { .log-types { grid-template-columns: 1fr; } }

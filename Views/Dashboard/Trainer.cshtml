@@ -1,24 +1,14 @@
+@model TrainerDashboardViewModel
 @{
     ViewData["Title"] = "Trainer dashboard";
     var name = User.FindFirst("FullName")?.Value ?? "Trainer";
 
-    // ponytail: UI-only phase. Everything below is sample data. The real list must come from the assigned-clients
-    // query only (BR-03: a Trainer sees assigned Clients only); links go to /Trainer/Client/{id}.
-    (string Id, string Name, string Plan, int Adherence, string LastLog)[] clients =
-    [
-        ("1", "Alex Keller", "Strength block", 86, "Today"),
-        ("2", "Maya Rossi", "Fat-loss plan", 74, "Yesterday"),
-        ("3", "Sam Turner", "Mobility basics", 41, "6 days ago"),
-        ("4", "Priya Nair", "Endurance 10K", 93, "Today"),
-        ("5", "Leo Brandt", "Strength block", 58, "3 days ago")
-    ];
-    (string Name, string Day, string Month, string Time, string Kind)[] requests =
-    [
-        ("Alex Keller", "23", "Oct", "Thu 10:00", "Check-in"),
-        ("Maya Rossi", "24", "Oct", "Fri 14:30", "Plan review"),
-        ("Sam Turner", "27", "Oct", "Mon 09:00", "Check-in")
-    ];
-    var avg = (int)Math.Round(clients.Average(c => c.Adherence));
+    // Sample data from Data/dashboard-sample.json. The real list must come from the assigned-clients query only
+    // (BR-03: a Trainer sees assigned Clients only); links go to /Trainer/Client/{id}.
+    var clients = Model.Clients;
+    var requests = Model.Requests;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var avg = clients.Count == 0 ? 0 : (int)Math.Round(clients.Average(c => c.Adherence));
     string Level(int v) => v >= 80 ? "high" : v >= 50 ? "mid" : "low";
     string LevelText(int v) => v >= 80 ? "On track" : v >= 50 ? "Needs a nudge" : "At risk";
     var high = clients.Count(c => Level(c.Adherence) == "high");
@@ -56,19 +46,19 @@
     <article class="kpi reveal" style="--i:1">
         <span class="kpi-icon tone-bg-sky">@{ Ico(people); }</span>
         <span class="kpi-label">Assigned clients</span>
-        <b class="kpi-value">@clients.Length</b>
-        <span class="delta flat">+1 this month</span>
+        <b class="kpi-value">@clients.Count</b>
+        <span class="delta flat">Active plans</span>
     </article>
     <article class="kpi reveal" style="--i:2">
         <span class="kpi-icon tone-bg-lime">@{ Ico(pulse); }</span>
         <span class="kpi-label">Average adherence</span>
         <b class="kpi-value">@avg%</b>
-        <span class="delta up">+4% vs last week</span>
+        <span class="delta flat">Last 7 days</span>
     </article>
     <article class="kpi reveal" style="--i:3">
         <span class="kpi-icon tone-bg-sand">@{ Ico(clock); }</span>
         <span class="kpi-label">Pending requests</span>
-        <b class="kpi-value">@requests.Length</b>
+        <b class="kpi-value">@requests.Count</b>
         <span class="delta flat">Needs review</span>
     </article>
 </div>
@@ -78,13 +68,14 @@
         <div class="panel-head">
             <div>
                 <h3 id="clients-title">Assigned clients</h3>
-                <p class="muted mb-0">Adherence is the share of planned sessions and meals logged this week.</p>
+                <p class="muted mb-0">Adherence is logged plan items divided by planned items over the last 7 days.</p>
             </div>
-            <span class="chip chip-soft">@clients.Length clients</span>
+            <span class="chip chip-soft">@clients.Count clients</span>
         </div>
         <div class="client-table" role="table" aria-label="Assigned clients">
             <div class="ct-head" role="row">
                 <span role="columnheader">Client</span>
+                <span role="columnheader">Weight / BMI</span>
                 <span role="columnheader">Adherence</span>
                 <span role="columnheader">Last log</span>
                 <span role="columnheader" class="visually-hidden">Actions</span>
@@ -96,6 +87,10 @@
                         <i class="avatar-bubble" aria-hidden="true">@c.Name[0]</i>
                         <span><b>@c.Name</b><small>@c.Plan</small></span>
                     </div>
+                    <div class="ct-body" role="cell">
+                        <b>@c.WeightKg.ToString("F1", inv) kg</b>
+                        <small>BMI @c.Bmi.ToString("F1", inv)</small>
+                    </div>
                     <div class="ct-adh" role="cell">
                         <span class="mini-ring" style="--pct:@c.Adherence" role="img" aria-label="Adherence @c.Adherence percent"><i>@c.Adherence%</i></span>
                         <span class="ct-status"><b>@LevelText(c.Adherence)</b><small>of plan logged</small></span>
@@ -105,7 +100,8 @@
                         <span>@c.LastLog</span>
                     </div>
                     <div class="ct-actions" role="cell">
-                        <a class="icon-btn" href="/WorkoutPlans" aria-label="Open plans for @c.Name" title="Plans">@{ Ico(plan); }</a>
+                        <a class="icon-btn" href="#" aria-label="New workout plan for @c.Name" title="New workout plan">@{ Ico(plan); }</a>
+                        <a class="icon-btn" href="#" aria-label="New diet plan for @c.Name" title="New diet plan">@{ Ico(diet); }</a>
                         <a class="icon-btn" href="/Trainer/Client/@c.Id#feedback" aria-label="Give feedback to @c.Name" title="Give feedback">@{ Ico(chat); }</a>
                         <a class="btn btn-sm btn-dark" href="/Trainer/Client/@c.Id">View @{ Ico("M5 12h14M13 6l6 6-6 6"); }</a>
                     </div>
@@ -117,7 +113,7 @@
     <section class="tr-card req-card reveal" style="--i:5" aria-labelledby="req-title">
         <div class="panel-head">
             <h3 id="req-title">Pending appointment requests</h3>
-            <span class="chip chip-soft">@requests.Length</span>
+            <span class="chip chip-soft">@requests.Count</span>
         </div>
         <ul class="req-list">
             @foreach (var r in requests)
@@ -129,11 +125,14 @@
                 </li>
             }
         </ul>
-        <div class="next-up">
-            <span class="chip">Next session</span>
-            <b>@requests[0].Name</b>
-            <small>@requests[0].Kind &middot; @requests[0].Time</small>
-        </div>
+        @if (requests.Count > 0)
+        {
+            <div class="next-up">
+                <span class="chip">Earliest request</span>
+                <b>@requests[0].Name</b>
+                <small>@requests[0].Kind &middot; @requests[0].Time &middot; awaiting your decision</small>
+            </div>
+        }
         <a class="tr-link" href="/Appointments">All appointments &rarr;</a>
     </section>
 </div>
