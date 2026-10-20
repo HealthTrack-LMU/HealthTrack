@@ -2,7 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using HealthTrack.Services;
 using HealthTrack.Models;
 using System.Collections.Generic;
-using System.Linq;
+using System.Threading.Tasks;
 
 namespace HealthTrack.Tests.Services
 {
@@ -21,7 +21,6 @@ namespace HealthTrack.Tests.Services
             };
 
             var serviceMockable = new NotificationService(null!);
-            // Cast integer 0 to NotificationType to bypass enum naming mismatches
             bool added = serviceMockable.TryAddNotificationInMemory(notifications, userId, (NotificationType)0, "Reminder 2", key);
 
             Assert.IsFalse(added);

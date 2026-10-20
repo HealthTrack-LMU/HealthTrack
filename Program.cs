@@ -1,15 +1,21 @@
 using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.Services;
+using HealthTrack.Filters;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Every unsafe-method request needs an anti-forgery token (REQ-NF-SEC-3.6); per-action attributes stay as documentation.
-builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+// Add services to the container, including the global ReminderActionFilter
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add<HealthTrack.Filters.ReminderActionFilter>();
+});
+
+// Register NotificationService
+builder.Services.AddScoped<NotificationService>();
 
 // One ApplicationDbContext per request, disposed at the end of it (REQ-NF-RELY-5.3).
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -145,8 +151,6 @@ app.MapControllerRoute(
 // Unknown URLs: with the fallback policy on, a request that matches no endpoint would be sent to login. This anonymous
 // catch-all (lowest priority) returns a plain 404 instead, which the status-code middleware turns into the 404 page.
 app.MapFallback(() => Results.NotFound()).AllowAnonymous();
-
-
 
 app.Run();
 

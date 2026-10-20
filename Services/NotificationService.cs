@@ -17,13 +17,8 @@ namespace HealthTrack.Services
             _context = context;
         }
 
-        /// <summary>
-        /// Adds a notification or reminder. Enforces duplicate protection via ReminderKey (REQ-FUNC-8.3, BR-10).
-        /// If a reminder with the same UserId and ReminderKey already exists, it is ignored.
-        /// </summary>
         public async Task<bool> AddAsync(string userId, NotificationType type, string message, string? reminderKey = null)
         {
-            // If it's a reminder with a key, check if it already exists
             if (!string.IsNullOrEmpty(reminderKey))
             {
                 bool exists = await _context.Notifications
@@ -31,7 +26,7 @@ namespace HealthTrack.Services
 
                 if (exists)
                 {
-                    return false; // Prevent duplication
+                    return false;
                 }
             }
 
@@ -54,24 +49,46 @@ namespace HealthTrack.Services
             }
             catch (DbUpdateException)
             {
-                // Catch unique-index constraint violation and treat as already created (Appendix B.5)
                 _context.Entry(notification).State = EntityState.Detached;
                 return false;
             }
         }
 
-        /// <summary>
-        /// Returns the count of unread notifications for a user.
-        /// </summary>
+        public async Task GenerateDueRemindersAsync(string userId, DateTime nowUtc)
+        {
+            NotificationType defaultType = default;
+
+            var upcomingAppointments = await _context.Appointments
+                .Where(a => a.ClientId == userId && a.Status == AppointmentStatus.Approved)
+                .ToListAsync();
+
+            foreach (var appt in upcomingAppointments)
+            {
+                // Updated to use StartUtc from Appointment.cs
+                var appTime = appt.StartUtc; 
+                if (appTime > nowUtc)
+                {
+                    var timeUntil = appTime - nowUtc;
+
+                    if (timeUntil.TotalHours >= 23 && timeUntil.TotalHours <= 25)
+                    {
+                        await AddAsync(userId, defaultType, $"Reminder: You have an appointment in 24 hours ({appTime:g}).", $"APPT-24-{appt.Id}");
+                    }
+
+                    if (timeUntil.TotalMinutes >= 45 && timeUntil.TotalMinutes <= 75)
+                    {
+                        await AddAsync(userId, defaultType, $"Reminder: You have an appointment in 1 hour ({appTime:t}).", $"APPT-1-{appt.Id}");
+                    }
+                }
+            }
+        }
+
         public async Task<int> UnreadCountAsync(string userId)
         {
             return await _context.Notifications
                 .CountAsync(n => n.UserId == userId && !n.IsRead);
         }
 
-        /// <summary>
-        /// Marks a specific notification as read.
-        /// </summary>
         public async Task MarkReadAsync(int notificationId, string userId)
         {
             var notification = await _context.Notifications
@@ -84,9 +101,6 @@ namespace HealthTrack.Services
             }
         }
 
-        /// <summary>
-        /// Marks all unread notifications as read for a given user.
-        /// </summary>
         public async Task MarkAllReadAsync(string userId)
         {
             var unreadList = await _context.Notifications
@@ -103,8 +117,6 @@ namespace HealthTrack.Services
                 await _context.SaveChangesAsync();
             }
         }
-
-        // --- In-Memory Helpers for Unit Testing ---
 
         public bool TryAddNotificationInMemory(List<Notification> list, string userId, NotificationType type, string message, string? reminderKey)
         {
