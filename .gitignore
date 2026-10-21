@@ -365,3 +365,11 @@ FodyWeavers.xsd
 # AI tools
 .claude/*
 CLAUDE.md
+# Secrets: never commit (use dotnet user-secrets; appsettings.Sample.json holds placeholders only)
+secrets.json
+appsettings.*.local.json
+appsettings.Local.json
+*.pfx
+*.key
+*.pem
+.env

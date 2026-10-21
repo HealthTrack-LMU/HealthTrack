@@ -1,8 +1,178 @@
+@model TrainerDashboardViewModel
 @{
     ViewData["Title"] = "Trainer dashboard";
+    var name = User.FindFirst("FullName")?.Value ?? "Trainer";
+
+    // Sample data from Data/dashboard-sample.json. The real list must come from the assigned-clients query only
+    // (BR-03: a Trainer sees assigned Clients only); links go to /Trainer/Client/{id}.
+    var clients = Model.Clients;
+    var requests = Model.Requests;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var avg = clients.Count == 0 ? 0 : (int)Math.Round(clients.Average(c => c.Adherence));
+    string Level(int v) => v >= 80 ? "high" : v >= 50 ? "mid" : "low";
+    string LevelText(int v) => v >= 80 ? "On track" : v >= 50 ? "Needs a nudge" : "At risk";
+    var high = clients.Count(c => Level(c.Adherence) == "high");
+    var mid = clients.Count(c => Level(c.Adherence) == "mid");
+    var low = clients.Count(c => Level(c.Adherence) == "low");
+    var attention = clients.Where(c => c.Adherence < 60).OrderBy(c => c.Adherence).ToArray();
+
+    // Static single-path icons, constants only (never user data).
+    void Ico(string d)
+    {
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="@d" /></svg>
+    }
+    const string people = "M9 4.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M18 4.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM15.5 12.2c2.6.4 4.5 2.6 4.5 5.3";
+    const string pulse = "M3 12h4l3-8 4 16 3-8h4";
+    const string clock = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2";
+    const string plan = "M9 4h10v16H9M5 4h2v16H5zM13 9h4M13 13h4";
+    const string diet = "M12 3c3 3 6 5 6 9a6 6 0 0 1-12 0c0-4 3-6 6-9z";
+    const string calendar = "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4";
+    const string bars = "M4 20V10M11 20V4M18 20v-7";
+    const string chat = "M4 5h16v11H9l-5 4V5z";
 }
 
-<section class="card">
-    <h2>Trainer dashboard</h2>
-    <p class="muted mb-0">Your assigned clients and pending requests will appear here.</p>
-</section>
+<div class="page-head reveal" style="--i:0">
+    <div class="greeting">
+        <h2><b>Hello,</b> @name</h2>
+        <p class="muted">Your assigned clients and pending requests will appear here. Sample data while the UI is being built.</p>
+    </div>
+    <a class="btn btn-dark" href="/Appointments">
+        @{ Ico(calendar); }
+        View appointments
+    </a>
+</div>
+
+<div class="kpi-row cols-3">
+    <article class="kpi reveal" style="--i:1">
+        <span class="kpi-icon tone-bg-sky">@{ Ico(people); }</span>
+        <span class="kpi-label">Assigned clients</span>
+        <b class="kpi-value">@clients.Count</b>
+        <span class="delta flat">Active plans</span>
+    </article>
+    <article class="kpi reveal" style="--i:2">
+        <span class="kpi-icon tone-bg-lime">@{ Ico(pulse); }</span>
+        <span class="kpi-label">Average adherence</span>
+        <b class="kpi-value">@avg%</b>
+        <span class="delta flat">Last 7 days</span>
+    </article>
+    <article class="kpi reveal" style="--i:3">
+        <span class="kpi-icon tone-bg-sand">@{ Ico(clock); }</span>
+        <span class="kpi-label">Pending requests</span>
+        <b class="kpi-value">@requests.Count</b>
+        <span class="delta flat">Needs review</span>
+    </article>
+</div>
+
+<div class="tr-layout">
+    <section id="clients" class="tr-card reveal" style="--i:4" aria-labelledby="clients-title">
+        <div class="panel-head">
+            <div>
+                <h3 id="clients-title">Assigned clients</h3>
+                <p class="muted mb-0">Adherence is logged plan items divided by planned items over the last 7 days.</p>
+            </div>
+            <span class="chip chip-soft">@clients.Count clients</span>
+        </div>
+        <div class="client-table" role="table" aria-label="Assigned clients">
+            <div class="ct-head" role="row">
+                <span role="columnheader">Client</span>
+                <span role="columnheader">Weight / BMI</span>
+                <span role="columnheader">Adherence</span>
+                <span role="columnheader">Last log</span>
+                <span role="columnheader" class="visually-hidden">Actions</span>
+            </div>
+            @foreach (var c in clients)
+            {
+                <div class="ct-row lvl-@Level(c.Adherence)" role="row">
+                    <div class="ct-client" role="cell">
+                        <i class="avatar-bubble" aria-hidden="true">@c.Name[0]</i>
+                        <span><b>@c.Name</b><small>@c.Plan</small></span>
+                    </div>
+                    <div class="ct-body" role="cell">
+                        <b>@c.WeightKg.ToString("F1", inv) kg</b>
+                        <small>BMI @c.Bmi.ToString("F1", inv)</small>
+                    </div>
+                    <div class="ct-adh" role="cell">
+                        <span class="mini-ring" style="--pct:@c.Adherence" role="img" aria-label="Adherence @c.Adherence percent"><i>@c.Adherence%</i></span>
+                        <span class="ct-status"><b>@LevelText(c.Adherence)</b><small>of plan logged</small></span>
+                    </div>
+                    <div class="ct-last" role="cell">
+                        @{ Ico("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"); }
+                        <span>@c.LastLog</span>
+                    </div>
+                    <div class="ct-actions" role="cell">
+                        <a class="icon-btn" href="#" aria-label="New workout plan for @c.Name" title="New workout plan">@{ Ico(plan); }</a>
+                        <a class="icon-btn" href="#" aria-label="New diet plan for @c.Name" title="New diet plan">@{ Ico(diet); }</a>
+                        <a class="icon-btn" href="/Trainer/Client/@c.Id#feedback" aria-label="Give feedback to @c.Name" title="Give feedback">@{ Ico(chat); }</a>
+                        <a class="btn btn-sm btn-dark" href="/Trainer/Client/@c.Id">View @{ Ico("M5 12h14M13 6l6 6-6 6"); }</a>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="tr-card req-card reveal" style="--i:5" aria-labelledby="req-title">
+        <div class="panel-head">
+            <h3 id="req-title">Pending appointment requests</h3>
+            <span class="chip chip-soft">@requests.Count</span>
+        </div>
+        <ul class="req-list">
+            @foreach (var r in requests)
+            {
+                <li>
+                    <span class="date-block" aria-hidden="true"><b>@r.Day</b>@r.Month</span>
+                    <span class="req-text"><b>@r.Name</b><small>@r.Kind &middot; @r.Time</small></span>
+                    <a class="btn btn-sm btn-secondary" href="/Appointments">Review</a>
+                </li>
+            }
+        </ul>
+        @if (requests.Count > 0)
+        {
+            <div class="next-up">
+                <span class="chip">Earliest request</span>
+                <b>@requests[0].Name</b>
+                <small>@requests[0].Kind &middot; @requests[0].Time &middot; awaiting your decision</small>
+            </div>
+        }
+        <a class="tr-link" href="/Appointments">All appointments &rarr;</a>
+    </section>
+</div>
+
+<div class="tr-bottom">
+    <section class="tr-card reveal" style="--i:6" aria-labelledby="mix-title">
+        <div class="panel-head"><h3 id="mix-title">Adherence breakdown</h3><span class="chip chip-soft">this week</span></div>
+        <div class="split-bar mix-bar" role="img" aria-label="@high on track, @mid need a nudge, @low at risk">
+            <span class="mix-high" style="flex:@high"></span>
+            <span class="mix-mid" style="flex:@mid"></span>
+            <span class="mix-low" style="flex:@low"></span>
+        </div>
+        <ul class="mix-list">
+            <li><span><i class="dot mix-high"></i>On track</span><b>@high</b></li>
+            <li><span><i class="dot mix-mid"></i>Needs a nudge</span><b>@mid</b></li>
+            <li><span><i class="dot mix-low"></i>At risk</span><b>@low</b></li>
+        </ul>
+    </section>
+
+    <section class="tr-card reveal" style="--i:7" aria-labelledby="att-title">
+        <div class="panel-head"><h3 id="att-title">Needs attention</h3><span class="chip chip-soft">@attention.Length clients</span></div>
+        <ul class="req-list">
+            @foreach (var c in attention)
+            {
+                <li>
+                    <i class="avatar-sm">@c.Name[0]</i>
+                    <span class="req-text"><b>@c.Name</b><small>@c.Adherence% adherence &middot; last log @c.LastLog.ToLowerInvariant()</small></span>
+                    <a class="btn btn-sm btn-dark" href="/Trainer/Client/@c.Id#feedback">@{ Ico(chat); }Feedback</a>
+                </li>
+            }
+        </ul>
+    </section>
+
+    <section class="tr-card reveal" style="--i:8" aria-labelledby="short-title">
+        <div class="panel-head"><h3 id="short-title">Shortcuts</h3></div>
+        <div class="shortcuts">
+            <a href="/WorkoutPlans"><span class="sc-ico tone-bg-sky">@{ Ico(plan); }</span><b>Workout plans</b><small>Build and edit</small></a>
+            <a href="/DietPlans"><span class="sc-ico tone-bg-lime">@{ Ico(diet); }</span><b>Diet plans</b><small>Meals and macros</small></a>
+            <a href="/Appointments"><span class="sc-ico tone-bg-sand">@{ Ico(calendar); }</span><b>Appointments</b><small>Requests and calendar</small></a>
+            <a href="/Reports"><span class="sc-ico tone-bg-peach">@{ Ico(bars); }</span><b>Reports</b><small>Client progress</small></a>
+        </div>
+    </section>
+</div>

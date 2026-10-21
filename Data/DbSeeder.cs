@@ -1,3 +1,4 @@
+using HealthTrack.Services;
 using HealthTrack.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,8 @@ public static class DbSeeder
     public static async Task SeedAsync(
         ApplicationDbContext context,
         UserManager<ApplicationUser> userManager,
-        RoleManager<IdentityRole> roleManager)
+        RoleManager<IdentityRole> roleManager,
+        IEncryptionService encryption)
     {
         await SeedRolesAsync(roleManager);
 
@@ -74,7 +76,7 @@ public static class DbSeeder
             ThrowIfFailed(await userManager.UpdateAsync(client), "assign the demo client to the demo trainer");
         }
 
-        await SeedSampleDataAsync(context, trainer, client);
+        await SeedSampleDataAsync(context, encryption, trainer, client);
     }
 
     private static async Task SeedRolesAsync(RoleManager<IdentityRole> roleManager)
@@ -109,7 +111,7 @@ public static class DbSeeder
     }
 
     /// <summary>Adds one active workout plan, one active diet plan and some history for the demo client, once.</summary>
-    private static async Task SeedSampleDataAsync(ApplicationDbContext context, ApplicationUser trainer, ApplicationUser client)
+    private static async Task SeedSampleDataAsync(ApplicationDbContext context, IEncryptionService encryption, ApplicationUser trainer, ApplicationUser client)
     {
         var alreadySeeded = await context.WorkoutPlans.AnyAsync(p => p.ClientId == client.Id)
             || await context.DietPlans.AnyAsync(p => p.ClientId == client.Id);
@@ -168,10 +170,10 @@ public static class DbSeeder
         var breakfast = dietPlan.Items.First(i => i.MealType == MealType.Breakfast);
         var lunch = dietPlan.Items.First(i => i.MealType == MealType.Lunch);
 
-        // Encrypted columns (NotesEnc, BloodPressureEnc, HeartRateEnc) stay null until EncryptionService exists.
+        // Encrypted columns are written through IEncryptionService so seeded rows are ciphertext (REQ-NF-SEC-3.3).
         context.WorkoutLogs.AddRange(
-            new WorkoutLog { ClientId = client.Id, WorkoutPlanItemId = squats.Id, ExerciseName = "Squats", LogDate = today.AddDays(-7), DurationMinutes = 30, CaloriesBurned = 220 },
-            new WorkoutLog { ClientId = client.Id, WorkoutPlanItemId = run.Id, ExerciseName = "Treadmill run", LogDate = today.AddDays(-5), DurationMinutes = 30, CaloriesBurned = 320 },
+            new WorkoutLog { ClientId = client.Id, WorkoutPlanItemId = squats.Id, ExerciseName = "Squats", LogDate = today.AddDays(-7), DurationMinutes = 30, CaloriesBurned = 220, NotesEnc = encryption.Encrypt("Felt strong, good depth.") },
+            new WorkoutLog { ClientId = client.Id, WorkoutPlanItemId = run.Id, ExerciseName = "Treadmill run", LogDate = today.AddDays(-5), DurationMinutes = 30, CaloriesBurned = 320, NotesEnc = encryption.Encrypt("Steady pace, easy breathing.") },
             new WorkoutLog { ClientId = client.Id, ExerciseName = "Cycling", LogDate = today.AddDays(-3), DurationMinutes = 45, CaloriesBurned = 380 },
             new WorkoutLog { ClientId = client.Id, ExerciseName = "Yoga", LogDate = today.AddDays(-1), DurationMinutes = 40, CaloriesBurned = 150 });
 
@@ -182,8 +184,8 @@ public static class DbSeeder
             new MealLog { ClientId = client.Id, MealType = MealType.Snack, Description = "Apple and peanut butter", Calories = 220, LogDate = today.AddDays(-1) });
 
         context.HealthMeasurements.AddRange(
-            new HealthMeasurement { ClientId = client.Id, MeasuredOn = today.AddDays(-28), WeightKg = 82.0m, HeightCm = 175m },
-            new HealthMeasurement { ClientId = client.Id, MeasuredOn = today.AddDays(-21), WeightKg = 81.4m, HeightCm = 175m },
+            new HealthMeasurement { ClientId = client.Id, MeasuredOn = today.AddDays(-28), WeightKg = 82.0m, HeightCm = 175m, BloodPressureEnc = encryption.Encrypt("122/80"), HeartRateEnc = encryption.Encrypt("72") },
+            new HealthMeasurement { ClientId = client.Id, MeasuredOn = today.AddDays(-21), WeightKg = 81.4m, HeightCm = 175m, BloodPressureEnc = encryption.Encrypt("120/79"), HeartRateEnc = encryption.Encrypt("70") },
             new HealthMeasurement { ClientId = client.Id, MeasuredOn = today.AddDays(-14), WeightKg = 80.9m, HeightCm = 175m },
             new HealthMeasurement { ClientId = client.Id, MeasuredOn = today.AddDays(-7), WeightKg = 80.2m, HeightCm = 175m });
 

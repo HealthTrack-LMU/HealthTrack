@@ -2,14 +2,20 @@
     ViewData["Title"] = "Welcome";
 }
 
-<section class="intro-card card" aria-labelledby="intro-heading">
+<section class="intro-card card reveal" aria-labelledby="intro-heading">
     <h2 id="intro-heading">HealthTrack</h2>
     <p class="muted">One secure place for clients, trainers and administrators to plan workouts and meals, log progress, and book appointments.</p>
     @if (User.Identity?.IsAuthenticated != true)
     {
         <div class="intro-actions">
-            <a class="btn btn-primary" href="/Account/Login">Log in</a>
+            <a class="btn btn-dark" href="/Account/Login">Log in</a>
             <a class="btn btn-secondary" href="/Account/Register">Register</a>
         </div>
     }
 </section>
+
+<div class="feature-row">
+    <article class="feature tone-bg-sky reveal" style="--i:1"><h3>Plan</h3><p>Workout and meal plans built with your trainer.</p></article>
+    <article class="feature tone-bg-lime reveal" style="--i:2"><h3>Track</h3><p>Log sessions, meals and measurements in seconds.</p></article>
+    <article class="feature tone-bg-peach reveal" style="--i:3"><h3>Connect</h3><p>Book appointments and get reminders.</p></article>
+</div>

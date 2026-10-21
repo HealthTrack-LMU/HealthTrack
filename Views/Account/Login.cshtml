@@ -3,7 +3,9 @@
     ViewData["Title"] = "Log in";
 }
 
-<section class="auth-card auth-card-narrow card" aria-labelledby="auth-heading">
+<section class="auth-split reveal" aria-labelledby="auth-heading">
+    <partial name="_AuthArt" />
+    <div class="auth-form-pane">
     <div>
         <h2 id="auth-heading">Welcome back</h2>
         <p class="muted">Log in to your HealthTrack account.</p>
@@ -36,6 +38,7 @@
     </form>
 
     <p class="muted text-center mb-0">New to HealthTrack? <a href="/Account/Register">Create an account</a></p>
+    </div>
 </section>
 
 @section Scripts {

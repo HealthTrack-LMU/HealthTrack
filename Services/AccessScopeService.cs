@@ -36,11 +36,15 @@ public class AccessScopeService(IHttpContextAccessor httpContextAccessor, Applic
 
         if (IsTrainer)
         {
-            return await context.Users.AnyAsync(u => u.Id == clientId && u.TrainerId == me, cancellationToken);
+            return await IsAssignedAsync(me, clientId, cancellationToken);
         }
 
         return false;
     }
+
+    public async Task<bool> IsAssignedAsync(string? trainerId, string? clientId, CancellationToken cancellationToken = default) =>
+        !string.IsNullOrWhiteSpace(trainerId) && !string.IsNullOrWhiteSpace(clientId)
+        && await context.Users.AnyAsync(u => u.Id == clientId && u.TrainerId == trainerId, cancellationToken);
 
     public IQueryable<T> ScopeToCurrentUser<T>(IQueryable<T> query, Expression<Func<T, string>> ownerId)
     {

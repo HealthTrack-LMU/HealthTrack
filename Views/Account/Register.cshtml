@@ -3,7 +3,9 @@
     ViewData["Title"] = "Create account";
 }
 
-<section class="auth-card card" aria-labelledby="auth-heading">
+<section class="auth-split auth-wide reveal" aria-labelledby="auth-heading">
+    <partial name="_AuthArt" />
+    <div class="auth-form-pane">
     <div>
         <h2 id="auth-heading">Create your account</h2>
         <p class="muted">Registration always creates a Client account.</p>
@@ -57,7 +59,13 @@
             </div>
         </div>
 
-        <div class="form-check mt-3">
+        <p class="muted small mt-3 mb-2">
+            HealthTrack stores the health data you enter: workouts, meals and body measurements. Notes, blood pressure,
+            heart rate, appointment reasons and trainer feedback are encrypted in storage. Administrators see only
+            totals, never your individual entries. Your data is not shared outside the app, and you can ask an
+            Administrator to deactivate your account.
+        </p>
+        <div class="form-check">
             <input asp-for="PrivacyConsent" class="form-check-input" />
             <label asp-for="PrivacyConsent" class="form-check-label">
                 I agree to the <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener">privacy notice</a> and consent to
@@ -70,6 +78,7 @@
     </form>
 
     <p class="muted text-center mb-0">Already have an account? <a href="/Account/Login">Log in</a></p>
+    </div>
 </section>
 
 @section Scripts {

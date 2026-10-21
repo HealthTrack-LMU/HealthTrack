@@ -8,18 +8,33 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container, including the global ReminderActionFilter
+// Add services to the container.
+// Every unsafe-method request needs an anti-forgery token (REQ-NF-SEC-3.6); per-action attributes stay as documentation.
+// Pages are never cached by the browser, so Back after logout cannot show health data; static files are not MVC and stay cacheable.
 builder.Services.AddControllersWithViews(options =>
 {
-    options.Filters.Add<HealthTrack.Filters.ReminderActionFilter>();
+    options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    options.Filters.Add(new ResponseCacheAttribute { NoStore = true, Location = ResponseCacheLocation.None });
 });
 
-// Register NotificationService
-builder.Services.AddScoped<NotificationService>();
+// The anti-forgery cookie follows the same rules as the auth cookie (REQ-NF-SEC-3.2, 3.6).
+builder.Services.AddAntiforgery(o =>
+{
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    o.Cookie.SameSite = SameSiteMode.Lax;
+});
+
+// AES-256-GCM encryption at rest (REQ-NF-SEC-3.3). A missing or invalid Encryption:Key stops the app at start-up with a readable message.
+builder.Services.AddOptions<EncryptionOptions>()
+    .Bind(builder.Configuration.GetSection(EncryptionOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<EncryptionOptions>, EncryptionOptionsValidator>();
+builder.Services.AddSingleton<IEncryptionService, EncryptionService>();
 
 // One ApplicationDbContext per request, disposed at the end of it (REQ-NF-RELY-5.3).
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found. Set it in appsettings.json or with dotnet user-secrets.");
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found. Set it with: dotnet user-secrets set \"ConnectionStrings:DefaultConnection\" \"<connection-string>\" --project HealthTrack.csproj (see appsettings.Sample.json), or run scripts/setup-dev-secrets.ps1.");
 builder.Services.AddDbContext<ApplicationDbContext>(
     options => options.UseSqlServer(connectionString),
     ServiceLifetime.Scoped);
@@ -78,9 +93,16 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAccessScopeService, AccessScopeService>();
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAuditService, AuditService>();
 
+// Dashboard sample data, read once on first use (UI-only phase).
+builder.Services.AddSingleton(sp => DashboardSample.Load(sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath));
+
 var app = builder.Build();
+
+// Validate the encryption key now so a bad key stops the app before migrations run (ValidateOnStart also covers host start).
+_ = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<EncryptionOptions>>().Value;
 
 // Apply migrations and seed on every start. This app runs locally for the Viva, so this is intended in all environments.
 using (var scope = app.Services.CreateScope())
@@ -99,7 +121,8 @@ using (var scope = app.Services.CreateScope())
         await DbSeeder.SeedAsync(
             context,
             scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
-            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>());
+            scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>(),
+            scope.ServiceProvider.GetRequiredService<IEncryptionService>());
 
         // Optional extra administrator from user-secrets (SeedAdmin:Email / SeedAdmin:Password).
         await IdentitySeeder.SeedAsync(

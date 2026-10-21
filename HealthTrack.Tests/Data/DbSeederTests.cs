@@ -2,6 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 using HealthTrack.Data;
 using HealthTrack.Models;
+using HealthTrack.Services;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +50,10 @@ public sealed partial class DbSeederTests
         // Mirrors the Identity options in Program.cs.
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<IEncryptionService>(new EncryptionService(Options.Create(new EncryptionOptions
+        {
+            Key = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray())
+        })));
         services.AddDbContext<ApplicationDbContext>(o => o.UseSqlServer(_connectionString), ServiceLifetime.Scoped);
         services.AddIdentity<ApplicationUser, IdentityRole>(options =>
             {
@@ -86,6 +92,8 @@ public sealed partial class DbSeederTests
         await _provider.DisposeAsync();
     }
 
+    private static bool IsBase64(string value) => Convert.TryFromBase64String(value, new byte[value.Length], out _);
+
     private async Task SeedAsync()
     {
         await using var scope = _provider!.CreateAsyncScope();
@@ -93,7 +101,8 @@ public sealed partial class DbSeederTests
         await DbSeeder.SeedAsync(
             sp.GetRequiredService<ApplicationDbContext>(),
             sp.GetRequiredService<UserManager<ApplicationUser>>(),
-            sp.GetRequiredService<RoleManager<IdentityRole>>());
+            sp.GetRequiredService<RoleManager<IdentityRole>>(),
+            sp.GetRequiredService<IEncryptionService>());
     }
 
     private async Task<T> QueryAsync<T>(Func<ApplicationDbContext, UserManager<ApplicationUser>, Task<T>> query)
@@ -236,7 +245,11 @@ public sealed partial class DbSeederTests
             Assert.IsTrue(workoutLogs.All(l => l.LogDate < today), "Workout logs must be in the past.");
             Assert.IsTrue(workoutLogs.All(l => l.DurationMinutes is >= 1 and <= 600 && l.CaloriesBurned is >= 0 and <= 5000));
             Assert.IsTrue(workoutLogs.Any(l => l.WorkoutPlanItemId != null), "Some workout logs must link to plan items.");
-            Assert.IsTrue(workoutLogs.All(l => l.NotesEnc == null));
+            // REQ-NF-SEC-3.3: seeded notes are ciphertext, not plaintext.
+            var enc = _provider!.GetRequiredService<IEncryptionService>();
+            Assert.IsTrue(workoutLogs.Any(l => l.NotesEnc != null), "Some workout logs carry notes.");
+            Assert.IsTrue(workoutLogs.Where(l => l.NotesEnc != null).All(l =>
+                IsBase64(l.NotesEnc!) && !string.IsNullOrWhiteSpace(enc.Decrypt(l.NotesEnc)) && enc.Decrypt(l.NotesEnc) != l.NotesEnc));
 
             var mealLogs = await db.MealLogs.Where(l => l.ClientId == client.Id).ToListAsync();
             Assert.IsGreaterThanOrEqualTo(3, mealLogs.Count);
@@ -247,7 +260,11 @@ public sealed partial class DbSeederTests
             Assert.IsGreaterThanOrEqualTo(3, measurements.Count);
             Assert.IsTrue(measurements.All(m => m.MeasuredOn < today
                 && m.WeightKg is >= 20m and <= 500m && m.HeightCm is >= 50m and <= 250m));
-            Assert.IsTrue(measurements.All(m => m.BloodPressureEnc == null && m.HeartRateEnc == null));
+            Assert.IsTrue(measurements.Any(m => m.BloodPressureEnc != null && m.HeartRateEnc != null), "Some measurements carry BP and HR.");
+            Assert.IsTrue(measurements.Where(m => m.BloodPressureEnc != null).All(m =>
+                IsBase64(m.BloodPressureEnc!) && IsBase64(m.HeartRateEnc!)
+                && Regex.IsMatch(enc.Decrypt(m.BloodPressureEnc)!, @"^\d{2,3}/\d{2,3}$")
+                && int.TryParse(enc.Decrypt(m.HeartRateEnc), out _)));
 
             Assert.AreEqual(0, await db.Appointments.CountAsync(), "Appointments must not be seeded.");
             Assert.AreEqual(0, await db.Feedbacks.CountAsync(), "Feedback must not be seeded.");
