@@ -1,0 +1,11 @@
+@* Loads the page styles, then shows a one-time message after an action.
+   Green box = success (e.g. "Workout plan created."), red box = error. *@
+<partial name="_PageStyles" />
+@if (TempData["StatusMessage"] is string status)
+{
+    <div class="alert alert-success" role="status">@status</div>
+}
+@if (TempData["ErrorMessage"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
