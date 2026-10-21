@@ -39,8 +39,8 @@ public class WorkoutLogsController(
     {
         if (!ModelState.IsValid) return View("Form", model);
 
-        var log = new WorkoutLog { ClientId = scope.UserId };
-        Apply(log, model);
+        // After: only logged in clients reach here, so UserId is never null
+        var log = new WorkoutLog { ClientId = scope.UserId! };
         context.WorkoutLogs.Add(log);
         await context.SaveChangesAsync();
 
