@@ -1,0 +1,62 @@
+/* Styling for the plan, log, measurement and appointment pages (Components 5 and 6).
+   It only uses the colour and size variables from site.css, so it matches the approved prototype. */
+
+/* ---- Page heading: big title and a small grey line under it ---- */
+.page-head { margin-bottom: 1.25rem; }
+.page-head h2 { margin: 0 0 .2rem; font-size: 1.5rem; font-weight: 800; }
+.page-head p { margin: 0; color: var(--text-muted); }
+/* Heading on the left, a button on the right */
+.page-head-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .75rem; }
+
+/* ---- Tabs with an underline (Workout plans | Diet plans) ---- */
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem; }
+.tabs a {
+  padding: .7rem 1.1rem; margin-bottom: -1px; text-decoration: none; font-weight: 600;
+  color: var(--text-muted); border-bottom: 2px solid transparent;
+}
+.tabs a:hover { color: var(--text); }
+/* The tab of the current page is green with a green line */
+.tabs a.active { color: var(--accent-ink); border-bottom-color: var(--accent); }
+.tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-sm); }
+
+/* ---- Plan cards: a grid, one white rounded card per plan ---- */
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 1.25rem; align-items: start; }
+.plan-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 1.5rem; box-shadow: var(--shadow-sm);
+}
+/* Title on the left, Active/Archived pill on the right */
+.plan-card-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .6rem; }
+.plan-card-head h3 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+.plan-meta { color: var(--text-muted); margin: 0 0 1rem; }
+/* Row of View / Edit / Archive buttons */
+.plan-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.plan-actions form { margin: 0; }
+
+/* ---- Status pills (small rounded labels) ---- */
+.pill { display: inline-block; padding: .2rem .75rem; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.pill-success { background: var(--success-bg); color: var(--success); }   /* green: Active, Approved */
+.pill-muted { background: var(--surface-sunken); color: var(--text-muted); } /* grey: Archived, Cancelled */
+.pill-warning { background: var(--warning-bg); color: var(--warning); }   /* yellow: Pending */
+.pill-danger { background: var(--danger-bg); color: var(--danger); }     /* red: Rejected */
+.pill-info { background: var(--info-bg); color: var(--info); }           /* blue: Completed */
+
+/* ---- Table with rounded corners and a light blue header row ---- */
+.table-wrap { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-x: auto; background: var(--surface); }
+.data-table { width: 100%; border-collapse: collapse; margin: 0; }
+.data-table th {
+  background: var(--surface-alt); color: var(--text-muted); font-size: .72rem; font-weight: 700;
+  letter-spacing: .06em; text-transform: uppercase; text-align: left; padding: .85rem 1.1rem; white-space: nowrap;
+}
+.data-table td { padding: .85rem 1.1rem; border-top: 1px solid var(--border); vertical-align: middle; }
+.data-table tbody tr:hover { background: var(--surface-sunken); }
+
+/* ---- White boxes on the appointments page ---- */
+.section-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow-sm); margin-bottom: 1.25rem; }
+.section-card h3 { font-size: 1.05rem; font-weight: 800; margin: 0 0 1rem; }
+
+/* ---- One exercise row in the plan form ---- */
+.item-row { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .75rem; margin-bottom: .6rem; }
+
+/* ---- Message when there is nothing to show ---- */
+.empty-state { text-align: center; color: var(--text-muted); padding: 2.5rem 1rem; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
