@@ -95,6 +95,9 @@ builder.Services.AddScoped<IAccessScopeService, AccessScopeService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAuditService, AuditService>();
 
+// Dashboard sample data, read once on first use (UI-only phase).
+builder.Services.AddSingleton(sp => DashboardSample.Load(sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath));
+
 var app = builder.Build();
 
 // Validate the encryption key now so a bad key stops the app before migrations run (ValidateOnStart also covers host start).
