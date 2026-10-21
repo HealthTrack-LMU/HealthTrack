@@ -11,9 +11,6 @@ namespace HealthTrack.Controllers;
 public class ComingSoonController : Controller
 {
 
-    [HttpGet("/WorkoutLogs"), Authorize(Roles = AppRoles.Client)]
-    public IActionResult WorkoutLogs() => Soon("My logs", "logs");
-
     [HttpGet("/Appointments"), Authorize(Roles = $"{AppRoles.Client},{AppRoles.Trainer}")]
     public IActionResult Appointments() => Soon("Appointments", "appointments");
 
