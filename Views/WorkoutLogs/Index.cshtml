@@ -8,12 +8,14 @@
 
 @* Heading and button match the prototype's My logs > Workouts tab *@
 <div class="page-head page-head-row">
-    ...
-    <a class="btn btn-primary" asp-action="Create">+ Add workout</a>
+    <div>
+        <h2>My logs</h2>
+        <p class="muted">Workouts, meals and health measurements you've recorded.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-dialog-open="workout-dialog">+ Add workout</button>
 </div>
 
 <partial name="_LogTabs" model="@("workouts")" />
-
 
 @if (Model.Count == 0)
 {
@@ -49,6 +51,46 @@ else
     </div>
 }
 
+@* Popup form for a new workout. Posts to Create, server checks the same rules. *@
+<dialog id="workout-dialog" class="app-dialog">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="app-dialog-head">
+            <h3>Log a workout</h3>
+            <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+        </div>
+        <div class="app-dialog-body">
+            <div class="app-dialog-grid">
+                <div>
+                    <label class="form-label" for="wl-date">Date</label>
+                    <input id="wl-date" name="LogDate" type="date" class="form-control"
+                           value="@DateTime.Today.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                </div>
+                <div>
+                    <label class="form-label" for="wl-exercise">Exercise name</label>
+                    <input id="wl-exercise" name="ExerciseName" class="form-control" placeholder="e.g. Upper body strength" />
+                </div>
+                <div>
+                    <label class="form-label" for="wl-duration">Duration (minutes)</label>
+                    <input id="wl-duration" name="DurationMinutes" type="number" class="form-control" min="1" max="600" value="45" />
+                </div>
+                <div>
+                    <label class="form-label" for="wl-calories">Calories burned</label>
+                    <input id="wl-calories" name="CaloriesBurned" type="number" class="form-control" min="0" max="5000" value="350" />
+                </div>
+                <div class="full">
+                    <label class="form-label" for="wl-notes">Notes (optional)</label>
+                    <textarea id="wl-notes" name="Notes" class="form-control" rows="3" placeholder="How did it feel?"></textarea>
+                </div>
+            </div>
+        </div>
+        <div class="app-dialog-foot">
+            <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+            <button type="submit" class="btn btn-primary">Save log</button>
+        </div>
+    </form>
+</dialog>
+
 @section Scripts {
     <partial name="_FormScripts" />
+    <script src="~/js/dialogs.js"></script>
 }
