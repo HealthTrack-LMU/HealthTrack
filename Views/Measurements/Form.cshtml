@@ -1,0 +1,68 @@
+@model MeasurementViewModel
+@{
+    // Id 0 means a new measurement, anything else means we are editing.
+    var editing = Model.Id > 0;
+    ViewData["Title"] = editing ? "Edit measurement" : "Add health measurement";
+}
+
+<partial name="_PageStyles" />
+
+<div class="row justify-content-center">
+    <div class="col-lg-7 log-form">
+        <h2 class="h4 mb-3">@ViewData["Title"]</h2>
+        <p class="text-muted small">
+            BMI is calculated for you from weight and height. Blood pressure and heart rate are optional and stored encrypted.
+        </p>
+
+        <form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@(editing ? Model.Id : null)" method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="MeasuredOn" class="form-label"></label>
+                    @* max stops the date picker from choosing a future day *@
+                    <input asp-for="MeasuredOn" class="form-control" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    <span asp-validation-for="MeasuredOn" class="text-danger"></span>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="WeightKg" class="form-label"></label>
+                    <input asp-for="WeightKg" class="form-control" type="number" step="0.1" min="20" max="500" />
+                    <span asp-validation-for="WeightKg" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="HeightCm" class="form-label"></label>
+                    <input asp-for="HeightCm" class="form-control" type="number" step="0.1" min="50" max="250" />
+                    <span asp-validation-for="HeightCm" class="text-danger"></span>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="RestingHeartRate" class="form-label"></label>
+                    <input asp-for="RestingHeartRate" class="form-control" type="number" min="30" max="220" placeholder="optional" />
+                    <span asp-validation-for="RestingHeartRate" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="Systolic" class="form-label"></label>
+                    <input asp-for="Systolic" class="form-control" type="number" min="70" max="250" placeholder="optional" />
+                    <span asp-validation-for="Systolic" class="text-danger"></span>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="Diastolic" class="form-label"></label>
+                    <input asp-for="Diastolic" class="form-control" type="number" min="40" max="150" placeholder="optional" />
+                    <span asp-validation-for="Diastolic" class="text-danger"></span>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Save measurement</button>
+            <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}
