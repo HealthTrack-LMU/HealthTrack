@@ -1,6 +1,7 @@
 using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.Services;
+using HealthTrack.Filters;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -173,8 +174,6 @@ app.MapControllerRoute(
 // Unknown URLs: with the fallback policy on, a request that matches no endpoint would be sent to login. This anonymous
 // catch-all (lowest priority) returns a plain 404 instead, which the status-code middleware turns into the 404 page.
 app.MapFallback(() => Results.NotFound()).AllowAnonymous();
-
-
 
 app.Run();
 

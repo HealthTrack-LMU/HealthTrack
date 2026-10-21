@@ -1,0 +1,46 @@
+@model IEnumerable<HealthTrack.Models.Notification>
+
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Notifications</h2>
+        @if (Model.Any(n => !n.IsRead))
+        {
+            <form asp-action="MarkAllRead" method="post">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-outline-primary btn-sm">Mark All as Read</button>
+            </form>
+        }
+    </div>
+
+    @if (!Model.Any())
+    {
+        <div class="alert alert-info">You have no notifications.</div>
+    }
+    else
+    {
+        <div class="list-group">
+            @foreach (var item in Model)
+            {
+                <div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center @(item.IsRead ? "" : "list-group-item-light fw-bold")">
+                    <div>
+                        <p class="mb-1">@item.Message</p>
+                        <small class="text-muted">@item.CreatedAt.ToLocalTime().ToString("g")</small>
+                    </div>
+                    <div>
+                        @if (!item.IsRead)
+                        {
+                            <form asp-action="MarkRead" asp-route-id="@item.Id" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Mark as Read</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
