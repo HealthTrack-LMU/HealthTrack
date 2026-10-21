@@ -1,0 +1,7 @@
+@* Tabs: "Workout plans" and "Diet plans". The model is the name of the page that is open,
+   so the right tab is shown in green with an underline. *@
+@model string
+<nav class="tabs" aria-label="Plan type">
+    <a href="/WorkoutPlans" class="@(Model == "workout" ? "active" : "")" aria-current="@(Model == "workout" ? "page" : null)">Workout plans</a>
+    <a href="/DietPlans" class="@(Model == "diet" ? "active" : "")" aria-current="@(Model == "diet" ? "page" : null)">Diet plans</a>
+</nav>

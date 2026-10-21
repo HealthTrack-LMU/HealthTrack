@@ -1,0 +1,126 @@
+@* Shared form for creating and editing a diet plan. *@
+@model DietPlanViewModel
+@{
+    // If the plan already has an Id we are editing, otherwise creating.
+    var editing = Model.Id.HasValue;
+    ViewData["Title"] = editing ? "Edit diet plan" : "New diet plan";
+
+    // Meal type dropdown values (Breakfast, Lunch, ...).
+    var mealTypes = Enum.GetValues<MealType>().Select(m => new SelectListItem(m.ToString(), m.ToString())).ToList();
+}
+
+<partial name="_PageStyles" />
+<h2 class="h4 mb-3">@ViewData["Title"]</h2>
+
+<form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" novalidate>
+    @* General errors, for example "plan could not be saved". *@
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <span asp-validation-for="Items" class="text-danger d-block"></span>
+
+    @* Plan header: client, title, calorie target and dates. *@
+    <div class="card mb-3"><div class="card-body">
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label asp-for="ClientId" class="form-label">Client</label>
+                @if (editing)
+                {
+                    @* The client of an existing plan cannot be changed. *@
+                    <select asp-for="ClientId" asp-items="Model.Clients" class="form-select" disabled></select>
+                    <input type="hidden" asp-for="ClientId" />
+                }
+                else
+                {
+                    <select asp-for="ClientId" asp-items="Model.Clients" class="form-select"><option value="">Choose a client...</option></select>
+                }
+                <span asp-validation-for="ClientId" class="text-danger"></span>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label asp-for="Title" class="form-label"></label>
+                <input asp-for="Title" class="form-control" />
+                <span asp-validation-for="Title" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <label asp-for="DailyCalorieTarget" class="form-label"></label>
+                <input asp-for="DailyCalorieTarget" class="form-control" type="number" min="500" max="6000" />
+                <span asp-validation-for="DailyCalorieTarget" class="text-danger"></span>
+            </div>
+            <div class="col-md-4 mb-3">
+                <label asp-for="StartDate" class="form-label"></label>
+                <input asp-for="StartDate" class="form-control" />
+                <span asp-validation-for="StartDate" class="text-danger"></span>
+            </div>
+            <div class="col-md-4 mb-3">
+                <label asp-for="EndDate" class="form-label"></label>
+                <input asp-for="EndDate" class="form-control" />
+                <span asp-validation-for="EndDate" class="text-danger"></span>
+            </div>
+        </div>
+    </div></div>
+
+    @* One row per meal. The names Items[0], Items[1]... let MVC build the list. *@
+    <h2 class="h5">Meals</h2>
+    <div id="rows" data-rows>
+        @for (var i = 0; i < Model.Items.Count; i++)
+        {
+            <div class="item-row border rounded p-2 mb-2 bg-white">
+                <div class="row g-2">
+                    <div class="col-md-2">
+                        <label class="form-label small">Meal</label>
+                        <select asp-for="Items[i].MealType" asp-items="mealTypes" class="form-select"></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small">Description</label>
+                        <input asp-for="Items[i].Description" class="form-control" />
+                        <span asp-validation-for="Items[i].Description" class="text-danger"></span>
+                    </div>
+                    <div class="col-6 col-md-1">
+                        <label class="form-label small">kcal</label>
+                        <input asp-for="Items[i].Calories" class="form-control" type="number" min="0" max="5000" />
+                        <span asp-validation-for="Items[i].Calories" class="text-danger"></span>
+                    </div>
+                    <div class="col-2 col-md-1"><label class="form-label small">Protein</label><input asp-for="Items[i].ProteinG" class="form-control" type="number" step="0.1" min="0" /></div>
+                    <div class="col-2 col-md-1"><label class="form-label small">Carbs</label><input asp-for="Items[i].CarbsG" class="form-control" type="number" step="0.1" min="0" /></div>
+                    <div class="col-2 col-md-1"><label class="form-label small">Fat</label><input asp-for="Items[i].FatG" class="form-control" type="number" step="0.1" min="0" /></div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button type="button" class="btn btn-outline-danger btn-sm" data-remove-row aria-label="Remove meal">Remove</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+    <button type="button" class="btn btn-outline-success btn-sm mb-3" onclick="htAddRow('rows','rowTemplate')">Add meal</button>
+
+    <div>
+        <button type="submit" class="btn btn-success">Save plan</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
+    </div>
+</form>
+
+@* Hidden blank row. "Add meal" copies this and the script renumbers it. *@
+<template id="rowTemplate">
+    <div class="item-row border rounded p-2 mb-2 bg-white">
+        <div class="row g-2">
+            <div class="col-md-2">
+                <label class="form-label small">Meal</label>
+                <select name="Items[0].MealType" class="form-select">
+                    @foreach (var m in mealTypes) { <option value="@m.Value">@m.Text</option> }
+                </select>
+            </div>
+            <div class="col-md-3"><label class="form-label small">Description</label><input name="Items[0].Description" class="form-control" /></div>
+            <div class="col-6 col-md-1"><label class="form-label small">kcal</label><input name="Items[0].Calories" class="form-control" type="number" min="0" max="5000" value="0" /></div>
+            <div class="col-2 col-md-1"><label class="form-label small">Protein</label><input name="Items[0].ProteinG" class="form-control" type="number" step="0.1" min="0" /></div>
+            <div class="col-2 col-md-1"><label class="form-label small">Carbs</label><input name="Items[0].CarbsG" class="form-control" type="number" step="0.1" min="0" /></div>
+            <div class="col-2 col-md-1"><label class="form-label small">Fat</label><input name="Items[0].FatG" class="form-control" type="number" step="0.1" min="0" /></div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="button" class="btn btn-outline-danger btn-sm" data-remove-row aria-label="Remove meal">Remove</button>
+            </div>
+        </div>
+    </div>
+</template>
+
+@* Loads the validation scripts and the add/remove row helpers. *@
+@section Scripts {
+    <partial name="_FormScripts" />
+}
