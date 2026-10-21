@@ -8,7 +8,7 @@
 <partial name="_PageStyles" />
 
 <div class="row justify-content-center">
-    <div class="col-lg-7">
+    <div class="col-lg-7 log-form">
         <h2 class="h4 mb-3">@ViewData["Title"]</h2>
 
         <form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@(editing ? Model.Id : null)" method="post" novalidate>
