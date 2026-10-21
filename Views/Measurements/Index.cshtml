@@ -1,0 +1,101 @@
+@model List<MeasurementRow>
+@{
+    ViewData["Title"] = "My logs";
+}
+
+<partial name="_PageStyles" />
+<partial name="_StatusMessages" />
+
+@* Heading and button match the prototype's My logs > Measurements tab *@
+<div class="page-head page-head-row">
+    <div>
+        <h2>My logs</h2>
+        <p class="muted">Workouts, meals and health measurements you've recorded.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-dialog-open="measurement-dialog">+ Add measurement</button>
+</div>
+
+<partial name="_LogTabs" model="@("measurements")" />
+
+@if (Model.Count == 0)
+{
+    <p class="muted">No measurements logged yet.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Date</th><th>Weight</th><th>Height</th><th>Blood pressure</th><th>Resting HR</th><th></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var m in Model)
+            {
+                <tr>
+                    <td>@m.MeasuredOn.ToString("dd MMM")</td>
+                    <td>@m.WeightKg.ToString("0.0") kg</td>
+                    <td>@m.HeightCm.ToString("0.#") cm</td>
+                    <td>@(string.IsNullOrEmpty(m.BloodPressure) ? "-" : m.BloodPressure)</td>
+                    <td>@(string.IsNullOrEmpty(m.HeartRate) ? "-" : m.HeartRate + " bpm")</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-ghost" asp-action="Edit" asp-route-id="@m.Id">Edit</a>
+                        @* data-confirm makes forms-helpers.js ask OK / Cancel before the delete is sent *@
+                        <form asp-action="Delete" asp-route-id="@m.Id" method="post" class="d-inline"
+                              data-confirm="Delete the measurement of @m.MeasuredOn.ToString("dd MMM yyyy")?">
+                            <button type="submit" class="btn btn-sm btn-ghost">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@* Popup form for a new measurement. Posts to Create, server checks the same rules. *@
+<dialog id="measurement-dialog" class="app-dialog">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="app-dialog-head">
+            <h3>Add health measurement</h3>
+            <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+        </div>
+        <div class="app-dialog-body">
+            <div class="app-dialog-grid">
+                <div>
+                    <label class="form-label" for="ms-date">Date</label>
+                    <input id="ms-date" name="MeasuredOn" type="date" class="form-control"
+                           value="@DateTime.Today.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                </div>
+                <div>
+                    <label class="form-label" for="ms-weight">Weight (kg)</label>
+                    <input id="ms-weight" name="WeightKg" type="number" step="0.1" min="20" max="500" class="form-control" placeholder="e.g. 76.4" />
+                </div>
+                <div>
+                    <label class="form-label" for="ms-height">Height (cm)</label>
+                    <input id="ms-height" name="HeightCm" type="number" step="0.1" min="50" max="250" class="form-control" placeholder="e.g. 175" />
+                </div>
+                <div>
+                    <label class="form-label" for="ms-hr">Resting heart rate (optional)</label>
+                    <input id="ms-hr" name="RestingHeartRate" type="number" min="30" max="220" class="form-control" placeholder="e.g. 62" />
+                </div>
+                <div>
+                    <label class="form-label" for="ms-sys">Blood pressure: systolic (optional)</label>
+                    <input id="ms-sys" name="Systolic" type="number" min="70" max="250" class="form-control" placeholder="e.g. 118" />
+                </div>
+                <div>
+                    <label class="form-label" for="ms-dia">Blood pressure: diastolic (optional)</label>
+                    <input id="ms-dia" name="Diastolic" type="number" min="40" max="150" class="form-control" placeholder="e.g. 76" />
+                </div>
+            </div>
+        </div>
+        <div class="app-dialog-foot">
+            <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+            <button type="submit" class="btn btn-primary">Save measurement</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+    <script src="~/js/dialogs.js"></script>
+}
