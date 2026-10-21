@@ -79,3 +79,18 @@
 .app-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .app-dialog-grid .full { grid-column: 1 / -1; }
 @media (max-width: 560px) { .app-dialog-grid { grid-template-columns: 1fr; } }
+
+/* Visible borders for log form inputs (full page and popup) */
+.log-form .form-control,
+.app-dialog .form-control {
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: .75rem;
+    padding: .6rem .85rem;
+}
+.log-form .form-control:focus,
+.app-dialog .form-control:focus {
+    border-color: #0f766e;
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, .15);
+    outline: none;
+}
