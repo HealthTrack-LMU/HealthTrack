@@ -51,3 +51,56 @@ public class WorkoutPlanViewModel : IValidatableObject
         }
     }
 }
+
+// One meal row inside a diet plan (breakfast, lunch, ...).
+public class DietPlanItemViewModel
+{
+    public MealType MealType { get; set; }
+
+    [Required(ErrorMessage = "Description is required."), StringLength(300)]
+    public string Description { get; set; } = string.Empty;
+
+    // Calories can be 0 to 5000 for a single meal.
+    [Range(0, 5000, ErrorMessage = "Calories must be 0 to 5000.")] public int Calories { get; set; }
+
+    // Macros are optional.
+    [Range(0, 1000)] public decimal? ProteinG { get; set; }
+    [Range(0, 1000)] public decimal? CarbsG { get; set; }
+    [Range(0, 1000)] public decimal? FatG { get; set; }
+}
+
+// The whole diet plan form: plan details plus a list of meals.
+public class DietPlanViewModel : IValidatableObject
+{
+    public int? Id { get; set; }
+
+    [Required(ErrorMessage = "Choose a client.")] public string ClientId { get; set; } = string.Empty;
+    [Required, StringLength(100)] public string Title { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Enter a daily calorie target."), Range(500, 6000, ErrorMessage = "Daily calorie target must be 500 to 6000.")]
+    [Display(Name = "Daily calorie target")]
+    public int? DailyCalorieTarget { get; set; }
+
+    [Required, DataType(DataType.Date), Display(Name = "Start date")] public DateOnly? StartDate { get; set; }
+    [Required, DataType(DataType.Date), Display(Name = "End date")] public DateOnly? EndDate { get; set; }
+    public List<DietPlanItemViewModel> Items { get; set; } = [];
+
+    // Filled by the controller, only used to show the client dropdown.
+    public IEnumerable<SelectListItem> Clients { get; set; } = [];
+
+    // Extra rules that attributes cannot express.
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        // End date must not come before the start date.
+        if (StartDate.HasValue && EndDate.HasValue && EndDate < StartDate)
+        {
+            yield return new ValidationResult("End date must not be before the start date.", [nameof(EndDate)]);
+        }
+
+        // A plan with no meals is not useful.
+        if (Items.Count == 0)
+        {
+            yield return new ValidationResult("Add at least one meal to the plan.", [nameof(Items)]);
+        }
+    }
+}
