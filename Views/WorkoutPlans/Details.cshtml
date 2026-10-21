@@ -1,0 +1,43 @@
+@model WorkoutPlan
+@{ ViewData["Title"] = "Plans"; }
+
+@* Shows the green "Workout plan created." message after saving, and loads the styles. *@
+<partial name="_StatusMessages" />
+
+@* Page heading: plan title on the left, Back button on the right. *@
+<div class="page-head page-head-row">
+    <div>
+        <h2>@Model.Title</h2>
+        <p>Client: @Model.Client?.FullName &middot; Trainer: @Model.Trainer?.FullName</p>
+    </div>
+    <a class="btn btn-secondary" asp-action="Index">Back to plans</a>
+</div>
+
+@* One white card with the plan details. *@
+<article class="plan-card">
+    <div class="plan-card-head">
+        <h3>@(string.IsNullOrEmpty(Model.Goal) ? "Workout plan" : "Goal: " + Model.Goal)</h3>
+        @* Green "Active" pill, or grey "Archived" pill. *@
+        <span class="pill @(Model.IsActive ? "pill-success" : "pill-muted")">@(Model.IsActive ? "Active" : "Archived")</span>
+    </div>
+    <p class="plan-meta">@Model.StartDate.ToString("d MMM yyyy") &ndash; @Model.EndDate.ToString("d MMM yyyy")</p>
+
+    @* The exercises, ordered by day of the week. *@
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Day</th><th>Exercise</th><th>Sets &times; reps</th><th>Duration</th><th>Notes</th></tr></thead>
+            <tbody>
+            @foreach (var i in Model.Items.OrderBy(x => x.DayOfWeek).ThenBy(x => x.Id))
+            {
+                <tr>
+                    <td>@PlanLists.DayName(i.DayOfWeek)</td>
+                    <td>@i.ExerciseName</td>
+                    <td>@(i.Sets.HasValue && i.Reps.HasValue ? $"{i.Sets} × {i.Reps}" : "-")</td>
+                    <td>@(i.DurationMinutes.HasValue ? $"{i.DurationMinutes} min" : "-")</td>
+                    <td>@i.Notes</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</article>

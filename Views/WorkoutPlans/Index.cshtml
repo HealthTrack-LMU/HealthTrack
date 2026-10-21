@@ -1,0 +1,85 @@
+@model List<WorkoutPlan>
+@{
+    ViewData["Title"] = "Plans";
+    // Trainers see extra buttons (New / Edit / Archive); clients only view.
+    var isTrainer = User.IsInRole(AppRoles.Trainer);
+}
+
+@* Green message after an action (e.g. "Plan archived") and the page styles. *@
+<partial name="_StatusMessages" />
+
+@* Page heading, with the "New workout plan" button for trainers only. *@
+<div class="page-head page-head-row">
+    <div>
+        <h2>Workout &amp; diet plans</h2>
+        <p>@(isTrainer ? "Plans you wrote for your clients." : "Plans assigned to you by your trainer.")</p>
+    </div>
+    @if (isTrainer)
+    {
+        <a class="btn btn-primary" asp-action="Create">New workout plan</a>
+    }
+</div>
+
+@* Tabs: Workout plans | Diet plans *@
+<partial name="_PlanTabs" model="@("workout")" />
+
+@if (Model.Count == 0)
+{
+    <div class="empty-state">No workout plans yet.</div>
+}
+else
+{
+    @* One card per plan, in a grid. *@
+    <div class="plan-grid">
+    @foreach (var p in Model)
+    {
+        <article class="plan-card" aria-labelledby="wp-@p.Id">
+            <div class="plan-card-head">
+                <h3 id="wp-@p.Id">@p.Title</h3>
+                @* Green "Active" pill or grey "Archived" pill *@
+                <span class="pill @(p.IsActive ? "pill-success" : "pill-muted")">@(p.IsActive ? "Active" : "Archived")</span>
+            </div>
+            <p class="plan-meta">
+                @if (!string.IsNullOrEmpty(p.Goal)) { <text>Goal: @p.Goal &middot; </text> }
+                @p.StartDate.ToString("d MMM") &ndash; @p.EndDate.ToString("d MMM yyyy")
+                &middot; @(isTrainer ? p.Client?.FullName : p.Trainer?.FullName)
+            </p>
+
+            @* The exercises of this plan *@
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Day</th><th>Exercise</th><th>Sets &times; reps</th><th>Duration</th></tr></thead>
+                    <tbody>
+                    @foreach (var i in p.Items.OrderBy(x => x.DayOfWeek).ThenBy(x => x.Id))
+                    {
+                        <tr>
+                            <td>@PlanLists.DayShort(i.DayOfWeek)</td>
+                            <td>@i.ExerciseName</td>
+                            <td>@(i.Sets.HasValue && i.Reps.HasValue ? $"{i.Sets} × {i.Reps}" : "-")</td>
+                            <td>@(i.DurationMinutes.HasValue ? $"{i.DurationMinutes} min" : "-")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            @* Buttons under each card *@
+            <div class="plan-actions">
+                <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@p.Id">View</a>
+                @if (isTrainer && p.IsActive)
+                {
+                    <a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@p.Id">Edit</a>
+                    @* data-confirm makes the browser ask "OK or Cancel?" before archiving *@
+                    <form asp-action="Archive" asp-route-id="@p.Id" method="post" data-confirm="Archive the plan '@p.Title'? It will stay in the client's history.">
+                        <button type="submit" class="btn btn-secondary btn-sm">Archive</button>
+                    </form>
+                }
+            </div>
+        </article>
+    }
+    </div>
+}
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}
