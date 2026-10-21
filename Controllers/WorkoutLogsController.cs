@@ -39,8 +39,9 @@ public class WorkoutLogsController(
     {
         if (!ModelState.IsValid) return View("Form", model);
 
-        // After: only logged in clients reach here, so UserId is never null
+        // Only logged in clients reach here, so UserId is never null
         var log = new WorkoutLog { ClientId = scope.UserId! };
+        Apply(log, model);   // copy the form values and encrypt the notes
         context.WorkoutLogs.Add(log);
         await context.SaveChangesAsync();
 
