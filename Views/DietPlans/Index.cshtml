@@ -1,0 +1,74 @@
+@* List of diet plans as cards, same look as the workout plans page. *@
+@model List<DietPlan>
+@{
+    ViewData["Title"] = "Plans";
+    var isTrainer = User.IsInRole(AppRoles.Trainer);
+}
+
+<partial name="_StatusMessages" />
+
+@* Heading on the left, "New diet plan" button on the right (trainers only). *@
+<div class="page-head page-head-row">
+    <div>
+        <h2>Workout &amp; diet plans</h2>
+        <p>@(isTrainer ? "Plans you wrote for your clients." : "Plans assigned to you by your trainer.")</p>
+    </div>
+    @if (isTrainer)
+    {
+        <a class="btn btn-primary" asp-action="Create">New diet plan</a>
+    }
+</div>
+
+@* Workout plans | Diet plans tabs. *@
+<partial name="_PlanTabs" model="@("diet")" />
+
+@if (Model.Count == 0)
+{
+    <div class="empty-state">No diet plans yet.</div>
+}
+else
+{
+    <div class="plan-grid">
+    @foreach (var p in Model)
+    {
+        @* One card per plan. *@
+        <article class="plan-card" aria-labelledby="dp-@p.Id">
+            <div class="plan-card-head">
+                <h3 id="dp-@p.Id">@p.Title</h3>
+                <span class="pill @(p.IsActive ? "pill-success" : "pill-muted")">@(p.IsActive ? "Active" : "Archived")</span>
+            </div>
+            <p class="plan-meta">
+                Target: @p.DailyCalorieTarget kcal/day &middot;
+                @p.StartDate.ToString("d MMM") &ndash; @p.EndDate.ToString("d MMM yyyy")
+                &middot; @(isTrainer ? p.Client?.FullName : p.Trainer?.FullName)
+            </p>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead><tr><th>Meal</th><th>Description</th><th>kcal</th></tr></thead>
+                    <tbody>
+                    @foreach (var i in p.Items.OrderBy(x => x.MealType).ThenBy(x => x.Id))
+                    {
+                        <tr><td>@i.MealType</td><td>@i.Description</td><td>@i.Calories</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            @* Everyone can view. Only the trainer can edit or archive an active plan. *@
+            <div class="plan-actions">
+                <a class="btn btn-secondary btn-sm" asp-action="Details" asp-route-id="@p.Id">View</a>
+                @if (isTrainer && p.IsActive)
+                {
+                    <a class="btn btn-secondary btn-sm" asp-action="Edit" asp-route-id="@p.Id">Edit</a>
+                    <form asp-action="Archive" asp-route-id="@p.Id" method="post" data-confirm="Archive the plan '@p.Title'? It will stay in the client's history.">
+                        <button type="submit" class="btn btn-secondary btn-sm">Archive</button>
+                    </form>
+                }
+            </div>
+        </article>
+    }
+    </div>
+}
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}
