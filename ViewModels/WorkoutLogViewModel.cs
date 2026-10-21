@@ -31,7 +31,7 @@ public class WorkoutLogViewModel
     [Display(Name = "Calories burned")]
     public int? CaloriesBurned { get; set; }
 
-    // Plain text here. The controller encrypts it into NotesEnc before saving.
+    [Display(Name = "Notes (optional)")]
     [StringLength(1000)]
     public string? Notes { get; set; }
 }
