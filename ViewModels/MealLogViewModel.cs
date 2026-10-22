@@ -26,4 +26,8 @@ public class MealLogViewModel
     [Required(ErrorMessage = "Enter the calories.")]
     [Range(0, 5000, ErrorMessage = "Calories must be between 0 and 5000.")]
     public int? Calories { get; set; }
+
+    // Optional link to an item of the active diet plan, used for adherence (REQ-FUNC-5.9).
+    [Display(Name = "Plan item (optional)")]
+    public int? DietPlanItemId { get; set; }
 }

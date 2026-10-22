@@ -1,4 +1,5 @@
 @using HealthTrack.Models
+@using Microsoft.AspNetCore.Mvc.Rendering
 @model MealLogViewModel
 @{
     // Id 0 means a new meal log, anything else means we are editing.
@@ -40,6 +41,13 @@
                 <span asp-validation-for="Calories" class="text-danger"></span>
             </div>
 
+            <div class="mb-3">
+                <label asp-for="DietPlanItemId" class="form-label"></label>
+                <select asp-for="DietPlanItemId" asp-items="@((List<SelectListItem>)ViewData["PlanItems"]!)" class="form-control">
+                    <option value="">No plan item</option>
+                </select>
+                <span asp-validation-for="DietPlanItemId" class="text-danger"></span>
+            </div>
             <button type="submit" class="btn btn-primary">Save log</button>
             <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
         </form>
