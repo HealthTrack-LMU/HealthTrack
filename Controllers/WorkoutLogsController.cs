@@ -4,6 +4,7 @@ using HealthTrack.Services;
 using HealthTrack.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Controllers;
@@ -30,16 +31,23 @@ public class WorkoutLogsController(
         var logs = await LogPaging.PageAsync(
             query.OrderByDescending(l => l.LogDate).ThenByDescending(l => l.Id),
             ViewData, page, from, to);
+        await LoadPlanItemsAsync();
         return View(logs);
     }
 
     [HttpGet]
-    public IActionResult Create() => View("Form", new WorkoutLogViewModel());
+    public async Task<IActionResult> Create()
+    {
+        await LoadPlanItemsAsync();
+        return View("Form", new WorkoutLogViewModel());
+    }
 
     // Invalid form (for example duration 0) shows errors and saves nothing.
     [HttpPost]
     public async Task<IActionResult> Create(WorkoutLogViewModel model)
     {
+        await LoadPlanItemsAsync();
+        CheckPlanItem(model);
         if (!ModelState.IsValid) return View("Form", model);
 
         // Only logged in clients reach here, so UserId is never null
@@ -59,6 +67,7 @@ public class WorkoutLogsController(
         var log = await Mine.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id);
         if (log is null) return Forbid();
 
+        await LoadPlanItemsAsync(log.WorkoutPlanItemId);
         return View("Form", new WorkoutLogViewModel
         {
             Id = log.Id,
@@ -66,6 +75,7 @@ public class WorkoutLogsController(
             ExerciseName = log.ExerciseName,
             DurationMinutes = log.DurationMinutes,
             CaloriesBurned = log.CaloriesBurned,
+            WorkoutPlanItemId = log.WorkoutPlanItemId,
             Notes = encryption.Decrypt(log.NotesEnc)   // show notes as plain text
         });
     }
@@ -75,6 +85,9 @@ public class WorkoutLogsController(
     {
         var log = await Mine.FirstOrDefaultAsync(l => l.Id == id);
         if (log is null) return Forbid();
+
+        await LoadPlanItemsAsync(log.WorkoutPlanItemId);
+        CheckPlanItem(model);
         if (!ModelState.IsValid) return View("Form", model);
 
         Apply(log, model);
@@ -97,6 +110,19 @@ public class WorkoutLogsController(
         return RedirectToAction(nameof(Index));
     }
 
+    // Today's plan items for the link dropdown (REQ-FUNC-5.9). keepId keeps an edited log's current link listed.
+    private async Task LoadPlanItemsAsync(int? keepId = null) =>
+        ViewData["PlanItems"] = await PlanLinks.WorkoutItemsAsync(
+            context, scope.UserId!, DateOnly.FromDateTime(DateTime.Today), keepId);
+
+    // The chosen item must be one of the offered ones, so a client cannot link to someone else's plan.
+    private void CheckPlanItem(WorkoutLogViewModel model)
+    {
+        var offered = (List<SelectListItem>)ViewData["PlanItems"]!;
+        if (!PlanLinks.IsOffered(offered, model.WorkoutPlanItemId))
+            ModelState.AddModelError(nameof(model.WorkoutPlanItemId), "Choose one of today's plan items.");
+    }
+
     // Copies form values onto the entity. Notes are encrypted into NotesEnc (null when blank).
     private void Apply(WorkoutLog log, WorkoutLogViewModel model)
     {
@@ -104,6 +130,7 @@ public class WorkoutLogsController(
         log.ExerciseName = model.ExerciseName.Trim();
         log.DurationMinutes = model.DurationMinutes!.Value;
         log.CaloriesBurned = model.CaloriesBurned!.Value;
+        log.WorkoutPlanItemId = model.WorkoutPlanItemId;
         log.NotesEnc = string.IsNullOrWhiteSpace(model.Notes)
             ? null
             : encryption.Encrypt(model.Notes.Trim());

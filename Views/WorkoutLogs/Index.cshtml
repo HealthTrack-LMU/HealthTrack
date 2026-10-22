@@ -1,3 +1,4 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
 @model List<WorkoutLog>
 @{
     ViewData["Title"] = "My logs";
@@ -79,6 +80,16 @@ else
                 <div>
                     <label class="form-label" for="wl-calories">Calories burned</label>
                     <input id="wl-calories" name="CaloriesBurned" type="number" class="form-control" min="0" max="5000" value="350" />
+                </div>
+                <div class="full">
+                    <label class="form-label" for="wl-plan">Plan item (optional)</label>
+                    <select id="wl-plan" name="WorkoutPlanItemId" class="form-control">
+                        <option value="">No plan item</option>
+                        @foreach (var item in (List<SelectListItem>)ViewData["PlanItems"]!)
+                        {
+                            <option value="@item.Value">@item.Text</option>
+                        }
+                    </select>
                 </div>
                 <div class="full">
                     <label class="form-label" for="wl-notes">Notes (optional)</label>
