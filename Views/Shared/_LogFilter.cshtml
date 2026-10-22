@@ -1,0 +1,20 @@
+@* Date-range filter shared by the three log lists (REQ-FUNC-5.8). Reads From and To from ViewData. *@
+@{
+    var from = ViewData["From"] as DateOnly?;
+    var to = ViewData["To"] as DateOnly?;
+}
+<form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+    <div>
+        <label class="form-label" for="log-from">From</label>
+        <input id="log-from" name="from" type="date" class="form-control" value="@from?.ToString("yyyy-MM-dd")" />
+    </div>
+    <div>
+        <label class="form-label" for="log-to">To</label>
+        <input id="log-to" name="to" type="date" class="form-control" value="@to?.ToString("yyyy-MM-dd")" />
+    </div>
+    <button type="submit" class="btn btn-primary">Filter</button>
+    @if (from is not null || to is not null)
+    {
+        <a class="btn btn-ghost" asp-action="Index">Clear</a>
+    }
+</form>

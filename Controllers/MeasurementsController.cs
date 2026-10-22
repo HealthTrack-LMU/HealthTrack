@@ -20,14 +20,18 @@ public class MeasurementsController(
     private IQueryable<HealthMeasurement> Mine =>
         scope.ScopeToCurrentUser(context.HealthMeasurements, m => m.ClientId);
 
-    // History list, newest first, with the encrypted values decrypted for the owner.
+    // History list, filtered by date range, newest first, 10 per page (REQ-FUNC-5.8),
+    // with the encrypted values decrypted for the owner.
     [HttpGet]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, int page = 1)
     {
-        var items = await Mine.AsNoTracking()
-            .OrderByDescending(m => m.MeasuredOn)
-            .ThenByDescending(m => m.Id)
-            .ToListAsync();
+        var query = Mine.AsNoTracking();
+        if (from is not null) query = query.Where(m => m.MeasuredOn >= from.Value);
+        if (to is not null) query = query.Where(m => m.MeasuredOn <= to.Value);
+
+        var items = await LogPaging.PageAsync(
+            query.OrderByDescending(m => m.MeasuredOn).ThenByDescending(m => m.Id),
+            ViewData, page, from, to);
 
         var rows = items.Select(m => new MeasurementRow(
             m.Id, m.MeasuredOn, m.WeightKg, m.HeightCm, m.Bmi,

@@ -18,9 +18,11 @@
 
 <partial name="_LogTabs" model="@("meals")" />
 
+<partial name="_LogFilter" />
+
 @if (Model.Count == 0)
 {
-    <p class="muted">No meals logged yet.</p>
+    <p class="muted">@(ViewData["From"] is null && ViewData["To"] is null ? "No meals logged yet." : "No meals in this date range.")</p>
 }
 else
 {
@@ -32,7 +34,7 @@ else
             <tbody>
             @foreach (var l in Model)
             {
-                <tr>
+                <tr class="log-row">
                     <td>@l.LogDate.ToString("dd MMM")</td>
                     <td>@l.MealType</td>
                     <td>@l.Description</td>
@@ -49,6 +51,7 @@ else
             }
             </tbody>
         </table>
+        <partial name="_LogPager" />
     </div>
 }
 

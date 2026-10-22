@@ -18,14 +18,17 @@ public class MealLogsController(
     private IQueryable<MealLog> Mine =>
         scope.ScopeToCurrentUser(context.MealLogs, l => l.ClientId);
 
-    // List of my meal logs, newest first.
+    // List of my meal logs, filtered by date range, newest first, 10 per page (REQ-FUNC-5.8).
     [HttpGet]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, int page = 1)
     {
-        var logs = await Mine.AsNoTracking()
-            .OrderByDescending(l => l.LogDate)
-            .ThenByDescending(l => l.Id)
-            .ToListAsync();
+        var query = Mine.AsNoTracking();
+        if (from is not null) query = query.Where(l => l.LogDate >= from.Value);
+        if (to is not null) query = query.Where(l => l.LogDate <= to.Value);
+
+        var logs = await LogPaging.PageAsync(
+            query.OrderByDescending(l => l.LogDate).ThenByDescending(l => l.Id),
+            ViewData, page, from, to);
         return View(logs);
     }
 
