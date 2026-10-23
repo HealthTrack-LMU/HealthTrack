@@ -61,6 +61,13 @@
 /* ---- Message when there is nothing to show ---- */
 .empty-state { text-align: center; color: var(--text-muted); padding: 2.5rem 1rem; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
 
+/* ---- Section heading above a group of plans (Active plans | Past plans) ---- */
+.plan-section-title { font-size: 1.1rem; font-weight: 700; margin: 1.75rem 0 .75rem; }
+.plan-section-note { color: var(--text-muted); margin: 0 0 1rem; }
+
+/* ---- Tighter table cells so the plan tables fit inside the cards with the newer layout ---- */
+.data-table th, .data-table td { padding-left: .75rem; padding-right: .75rem; }
+
 /* Popup dialog (used by Add workout) */
 .app-dialog { border: 0; border-radius: 1.25rem; padding: 0; width: min(640px, 92vw); box-shadow: 0 20px 60px rgba(0, 0, 0, .25); }
 .app-dialog::backdrop { background: rgba(15, 23, 42, .55); }

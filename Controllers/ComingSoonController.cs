@@ -10,8 +10,6 @@ namespace HealthTrack.Controllers;
 /// </summary>
 public class ComingSoonController : Controller
 {
-    [HttpGet("/WorkoutPlans"), Authorize(Roles = $"{AppRoles.Client},{AppRoles.Trainer}")]
-    public IActionResult WorkoutPlans() => Soon("Workout plans", "plans");
 
     [HttpGet("/Appointments"), Authorize(Roles = $"{AppRoles.Client},{AppRoles.Trainer}")]
     public IActionResult Appointments() => Soon("Appointments", "appointments");
@@ -22,8 +20,6 @@ public class ComingSoonController : Controller
     [HttpGet("/Reports"), Authorize(Roles = $"{AppRoles.Trainer},{AppRoles.Administrator}")]
     public IActionResult Reports() => Soon("Reports", "reports");
 
-    [HttpGet("/DietPlans"), Authorize(Roles = $"{AppRoles.Client},{AppRoles.Trainer}")]
-    public IActionResult DietPlans() => Soon("Diet plans", "plans");
 
     // Stand-in for the assigned-client detail page (BR-03 ownership check arrives with the real controller).
     [HttpGet("/Trainer/Client/{id}"), Authorize(Roles = AppRoles.Trainer)]
