@@ -1,0 +1,21 @@
+@* Previous / Next pager shared by the three log lists, 10 rows per page (REQ-FUNC-5.8). *@
+@{
+    var current = ViewData["Page"] as int? ?? 1;
+    var total = ViewData["Pages"] as int? ?? 1;
+    var from = (ViewData["From"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var to = (ViewData["To"] as DateOnly?)?.ToString("yyyy-MM-dd");
+}
+@if (total > 1)
+{
+    <nav class="d-flex gap-2 align-items-center mt-3" aria-label="Pages">
+        @if (current > 1)
+        {
+            <a class="btn btn-sm btn-ghost" asp-action="Index" asp-route-from="@from" asp-route-to="@to" asp-route-page="@(current - 1)">Previous</a>
+        }
+        <span class="muted">Page @current of @total</span>
+        @if (current < total)
+        {
+            <a class="btn btn-sm btn-ghost" asp-action="Index" asp-route-from="@from" asp-route-to="@to" asp-route-page="@(current + 1)">Next</a>
+        }
+    </nav>
+}

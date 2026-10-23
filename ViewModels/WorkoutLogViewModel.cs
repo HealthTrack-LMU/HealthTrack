@@ -31,6 +31,10 @@ public class WorkoutLogViewModel
     [Display(Name = "Calories burned")]
     public int? CaloriesBurned { get; set; }
 
+    // Optional link to today's plan item, used for adherence (REQ-FUNC-5.9).
+    [Display(Name = "Plan item (optional)")]
+    public int? WorkoutPlanItemId { get; set; }
+
     [Display(Name = "Notes (optional)")]
     [StringLength(1000)]
     public string? Notes { get; set; }

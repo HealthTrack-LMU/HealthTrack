@@ -1,0 +1,107 @@
+@using HealthTrack.Models
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model List<MealLog>
+@{
+    ViewData["Title"] = "My logs";
+}
+
+<partial name="_PageStyles" />
+<partial name="_StatusMessages" />
+
+@* Heading and button match the prototype's My logs > Meals tab *@
+<div class="page-head page-head-row">
+    <div>
+        <h2>My logs</h2>
+        <p class="muted">Workouts, meals and health measurements you've recorded.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-dialog-open="meal-dialog">+ Add meal</button>
+</div>
+
+<partial name="_LogTabs" model="@("meals")" />
+
+<partial name="_LogFilter" />
+
+@if (Model.Count == 0)
+{
+    <p class="muted">@(ViewData["From"] is null && ViewData["To"] is null ? "No meals logged yet." : "No meals in this date range.")</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Date</th><th>Meal</th><th>Description</th><th>Calories</th><th></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var l in Model)
+            {
+                <tr class="log-row">
+                    <td>@l.LogDate.ToString("dd MMM")</td>
+                    <td>@l.MealType</td>
+                    <td>@l.Description</td>
+                    <td>@l.Calories</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-ghost" asp-action="Edit" asp-route-id="@l.Id">Edit</a>
+                        @* data-confirm makes forms-helpers.js ask OK / Cancel before the delete is sent *@
+                        <form asp-action="Delete" asp-route-id="@l.Id" method="post" class="d-inline"
+                              data-confirm="Delete the @l.MealType meal on @l.LogDate.ToString("dd MMM yyyy")?">
+                            <button type="submit" class="btn btn-sm btn-ghost">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <partial name="_LogPager" />
+    </div>
+}
+
+@* Popup form for a new meal. Posts to Create, server checks the same rules. *@
+<dialog id="meal-dialog" class="app-dialog">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="app-dialog-head">
+            <h3>Log a meal</h3>
+            <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+        </div>
+        <div class="app-dialog-body">
+            <div class="app-dialog-grid">
+                <div>
+                    <label class="form-label" for="ml-date">Date</label>
+                    <input id="ml-date" name="LogDate" type="date" class="form-control"
+                           value="@DateTime.Today.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                </div>
+                <div>
+                    <label class="form-label" for="ml-type">Meal type</label>
+                    <select id="ml-type" name="MealType" asp-items="Html.GetEnumSelectList<MealType>()" class="form-control"></select>
+                </div>
+                <div class="full">
+                    <label class="form-label" for="ml-description">Description</label>
+                    <input id="ml-description" name="Description" class="form-control" placeholder="e.g. Grilled chicken, rice, salad" />
+                </div>
+                <div>
+                    <label class="form-label" for="ml-calories">Calories</label>
+                    <input id="ml-calories" name="Calories" type="number" min="0" max="5000" class="form-control" value="450" />
+                </div>
+                <div class="full">
+                    <label class="form-label" for="ml-plan">Plan item (optional)</label>
+                    <select id="ml-plan" name="DietPlanItemId" class="form-control">
+                        <option value="">No plan item</option>
+                        @foreach (var item in (List<SelectListItem>)ViewData["PlanItems"]!)
+                        {
+                            <option value="@item.Value">@item.Text</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="app-dialog-foot">
+            <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+            <button type="submit" class="btn btn-primary">Save log</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+    <script src="~/js/dialogs.js"></script>
+}

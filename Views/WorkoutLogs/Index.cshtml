@@ -1,3 +1,4 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
 @model List<WorkoutLog>
 @{
     ViewData["Title"] = "My logs";
@@ -17,9 +18,11 @@
 
 <partial name="_LogTabs" model="@("workouts")" />
 
+<partial name="_LogFilter" />
+
 @if (Model.Count == 0)
 {
-    <p class="muted">No workouts logged yet.</p>
+    <p class="muted">@(ViewData["From"] is null && ViewData["To"] is null ? "No workouts logged yet." : "No workouts in this date range.")</p>
 }
 else
 {
@@ -31,7 +34,7 @@ else
             <tbody>
             @foreach (var l in Model)
             {
-                <tr>
+                <tr class="log-row">
                     <td>@l.LogDate.ToString("dd MMM")</td>
                     <td>@l.ExerciseName</td>
                     <td>@l.DurationMinutes min</td>
@@ -48,6 +51,7 @@ else
             }
             </tbody>
         </table>
+        <partial name="_LogPager" />
     </div>
 }
 
@@ -76,6 +80,16 @@ else
                 <div>
                     <label class="form-label" for="wl-calories">Calories burned</label>
                     <input id="wl-calories" name="CaloriesBurned" type="number" class="form-control" min="0" max="5000" value="350" />
+                </div>
+                <div class="full">
+                    <label class="form-label" for="wl-plan">Plan item (optional)</label>
+                    <select id="wl-plan" name="WorkoutPlanItemId" class="form-control">
+                        <option value="">No plan item</option>
+                        @foreach (var item in (List<SelectListItem>)ViewData["PlanItems"]!)
+                        {
+                            <option value="@item.Value">@item.Text</option>
+                        }
+                    </select>
                 </div>
                 <div class="full">
                     <label class="form-label" for="wl-notes">Notes (optional)</label>

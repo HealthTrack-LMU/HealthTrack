@@ -1,0 +1,59 @@
+@using HealthTrack.Models
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model MealLogViewModel
+@{
+    // Id 0 means a new meal log, anything else means we are editing.
+    var editing = Model.Id > 0;
+    ViewData["Title"] = editing ? "Edit meal" : "Log a meal";
+}
+
+<partial name="_PageStyles" />
+
+<div class="row justify-content-center">
+    <div class="col-lg-7 log-form">
+        <h2 class="h4 mb-3">@ViewData["Title"]</h2>
+
+        <form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@(editing ? Model.Id : null)" method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="LogDate" class="form-label"></label>
+                    @* max stops the date picker from choosing a future day *@
+                    <input asp-for="LogDate" class="form-control" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    <span asp-validation-for="LogDate" class="text-danger"></span>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="MealType" class="form-label"></label>
+                    <select asp-for="MealType" asp-items="Html.GetEnumSelectList<MealType>()" class="form-control"></select>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Description" class="form-label"></label>
+                <input asp-for="Description" class="form-control" placeholder="e.g. Grilled chicken, rice, salad" />
+                <span asp-validation-for="Description" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Calories" class="form-label"></label>
+                <input asp-for="Calories" class="form-control" type="number" min="0" max="5000" />
+                <span asp-validation-for="Calories" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="DietPlanItemId" class="form-label"></label>
+                <select asp-for="DietPlanItemId" asp-items="@((List<SelectListItem>)ViewData["PlanItems"]!)" class="form-control">
+                    <option value="">No plan item</option>
+                </select>
+                <span asp-validation-for="DietPlanItemId" class="text-danger"></span>
+            </div>
+            <button type="submit" class="btn btn-primary">Save log</button>
+            <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}

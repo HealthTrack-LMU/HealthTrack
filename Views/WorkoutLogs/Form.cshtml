@@ -1,3 +1,4 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
 @model WorkoutLogViewModel
 @{
     // Id 0 means a new log, anything else means we are editing.
@@ -41,6 +42,13 @@
                 </div>
             </div>
 
+            <div class="mb-3">
+                <label asp-for="WorkoutPlanItemId" class="form-label"></label>
+                <select asp-for="WorkoutPlanItemId" asp-items="@((List<SelectListItem>)ViewData["PlanItems"]!)" class="form-control">
+                    <option value="">No plan item</option>
+                </select>
+                <span asp-validation-for="WorkoutPlanItemId" class="text-danger"></span>
+            </div>
             <div class="mb-3">
                 <label asp-for="Notes" class="form-label"></label>
                 <textarea asp-for="Notes" class="form-control" rows="3"></textarea>
