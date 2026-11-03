@@ -96,6 +96,9 @@ builder.Services.AddScoped<IAccessScopeService, AccessScopeService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAuditService, AuditService>();
 
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<AppointmentService>();
+
 // Dashboard sample data, read once on first use (UI-only phase).
 builder.Services.AddSingleton(sp => DashboardSample.Load(sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath));
 
