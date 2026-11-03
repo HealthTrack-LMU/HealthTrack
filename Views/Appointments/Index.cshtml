@@ -1,0 +1,93 @@
+@using HealthTrack.Models
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    ViewData["Title"] = "Appointments";
+    var providers = (List<SelectListItem>)ViewBag.Providers;
+    var isClient = User.IsInRole(AppRoles.Client);
+}
+
+<partial name="_PageStyles" />
+<partial name="_StatusMessages" />
+
+@* Heading and button match the prototype's Appointments page *@
+<div class="page-head page-head-row">
+    <div>
+        <h2>Appointments</h2>
+        @if (isClient)
+        {
+            <p class="muted">Request a session and track your bookings.</p>
+        }
+        else
+        {
+            <p class="muted">Approve requests and manage your agenda.</p>
+        }
+    </div>
+    @if (isClient)
+    {
+        <button type="button" class="btn btn-primary" data-dialog-open="appointment-dialog">+ Request appointment</button>
+    }
+</div>
+
+@* The upcoming, past and pending lists are added in a later subtask *@
+@if (isClient)
+{
+    <p class="muted">Your upcoming and past appointments will appear here.</p>
+}
+else
+{
+    <p class="muted">Pending requests and your agenda will appear here.</p>
+}
+
+@if (isClient)
+{
+    @* Popup form for a new request. Posts to Create, the server checks the same rules. *@
+    <dialog id="appointment-dialog" class="app-dialog">
+        <form asp-action="Create" method="post" novalidate>
+            <div class="app-dialog-head">
+                <h3>Request an appointment</h3>
+                <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+            </div>
+            <div class="app-dialog-body">
+                <div class="app-dialog-grid">
+                    <div class="full">
+                        <label class="form-label" for="ap-provider">Provider</label>
+                        <select id="ap-provider" name="ProviderId" asp-items="providers" class="form-control">
+                            <option value="">Choose a provider</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="ap-date">Date</label>
+                        <input id="ap-date" name="Date" type="date" class="form-control"
+                               value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="ap-time">Time</label>
+                        <input id="ap-time" name="Time" type="time" class="form-control" value="10:00" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="ap-duration">Duration</label>
+                        <select id="ap-duration" name="DurationMinutes" class="form-control">
+                            <option value="30">30 minutes</option>
+                            <option value="45" selected>45 minutes</option>
+                            <option value="60">60 minutes</option>
+                        </select>
+                    </div>
+                    <div class="full">
+                        <label class="form-label" for="ap-reason">Reason</label>
+                        <textarea id="ap-reason" name="Reason" class="form-control" rows="3" maxlength="500"
+                                  placeholder="What would you like to discuss?"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="app-dialog-foot">
+                <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Send request</button>
+            </div>
+        </form>
+    </dialog>
+}
+
+@section Scripts {
+    <partial name="_FormScripts" />
+    <script src="~/js/dialogs.js"></script>
+}
