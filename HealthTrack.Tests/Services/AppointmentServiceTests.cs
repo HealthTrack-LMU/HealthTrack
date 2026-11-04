@@ -45,8 +45,7 @@ public sealed class AppointmentServiceTests
             await db.SaveChangesAsync();
 
             a.ExistingId = existing.Id;
-            a.Service = new AppointmentService(
-            db, a._scope.ServiceProvider.GetRequiredService<IEncryptionService>(), new NotificationService(db));
+            a.Service = a._scope.ServiceProvider.GetRequiredService<AppointmentService>();
             return a;
         }
 
