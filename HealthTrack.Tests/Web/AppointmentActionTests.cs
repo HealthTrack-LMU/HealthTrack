@@ -1,6 +1,7 @@
 using System.Net;
 using HealthTrack.Data;
 using HealthTrack.Models;
+using HealthTrack.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,15 +28,18 @@ public sealed class AppointmentActionTests
     }
 
     // Saves one appointment straight into the database and returns its id.
+    // The reason is stored encrypted, like the real app does.
     private static async Task<int> SeedAsync(HealthTrackFactory f, string clientId, string providerId,
         DateTime startUtc, DateTime endUtc, AppointmentStatus status)
     {
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var encryption = scope.ServiceProvider.GetRequiredService<IEncryptionService>();
         var appointment = new Appointment
         {
             ClientId = clientId, ProviderId = providerId,
-            StartUtc = startUtc, EndUtc = endUtc, Status = status, ReasonEnc = "Check-in"
+            StartUtc = startUtc, EndUtc = endUtc, Status = status,
+            ReasonEnc = encryption.Encrypt("Check-in")
         };
         db.Appointments.Add(appointment);
         await db.SaveChangesAsync();
