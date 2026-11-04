@@ -59,8 +59,7 @@ public class AppointmentService(
         await context.SaveChangesAsync();
 
         // Tell the provider about the new request.
-        var clientName = await context.Users
-            .Where(u => u.Id == clientId).Select(u => u.FullName).FirstOrDefaultAsync() ?? "A client";
+        var clientName = await NameOfAsync(clientId, "A client");
         await notifications.AddAsync(request.ProviderId, NotificationType.Alert,
             $"{clientName} requested an appointment on {localStart:dd MMM yyyy} at {localStart:HH:mm}.");
 
@@ -95,6 +94,7 @@ public class AppointmentService(
 
         appointment.Status = AppointmentStatus.Approved;
         await CommitAsync(providerId, "AppointmentApproved", appointment.Id);
+        await NotifyClientAsync(appointment, StatusWord(appointment.Status));
         return Done();
     }
 
@@ -124,6 +124,12 @@ public class AppointmentService(
 
         appointment.Status = AppointmentStatus.Cancelled;
         await CommitAsync(clientId, "AppointmentCancelled", appointment.Id);
+
+        // The Client acted, so the provider is the one told.
+        var clientName = await NameOfAsync(clientId, "A client");
+        var local = ToLocal(appointment.StartUtc);
+        await notifications.AddAsync(appointment.ProviderId, NotificationType.Alert,
+            $"{clientName} cancelled their appointment on {local:dd MMM yyyy} at {local:HH:mm}.");
         return Done();
     }
 
@@ -192,6 +198,11 @@ public class AppointmentService(
             appointment.ProviderNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
         await CommitAsync(providerId, "AppointmentUpdated", appointment.Id);
+
+        // Tell the Client the new date and time.
+        var providerName = await NameOfAsync(providerId, "your provider");
+        await notifications.AddAsync(appointment.ClientId, NotificationType.Alert,
+            $"Your appointment with {providerName} was moved to {localStart:dd MMM yyyy} at {localStart:HH:mm}.");
         return Done();
     }
 
@@ -230,6 +241,7 @@ public class AppointmentService(
         if (!string.IsNullOrWhiteSpace(note)) appointment.ProviderNote = note.Trim();
 
         await CommitAsync(providerId, action, appointment.Id);
+        await NotifyClientAsync(appointment, StatusWord(to));
         return Done();
     }
 
@@ -247,13 +259,33 @@ public class AppointmentService(
         await transaction.CommitAsync();
     }
 
-    // Still ahead or happening now, and not finished (Rejected, Cancelled and Completed are always Past).
-    private static bool IsUpcoming(AppointmentStatus status, DateTime endUtc, DateTime nowUtc) =>
-        (status is AppointmentStatus.Pending or AppointmentStatus.Approved) && endUtc > nowUtc;
+    // The provider acted, so the Client is told. The reason is never put in the message (it is private).
+    private async Task NotifyClientAsync(Appointment appointment, string what)
+    {
+        var providerName = await NameOfAsync(appointment.ProviderId, "your provider");
+        var local = ToLocal(appointment.StartUtc);
+        await notifications.AddAsync(appointment.ClientId, NotificationType.Alert,
+            $"Your appointment with {providerName} on {local:dd MMM yyyy} at {local:HH:mm} was {what}.");
+    }
 
-    // The Client's Cancel button: a cancellable status and at least 2 hours before the start.
-    private static bool CanCancelNow(AppointmentStatus status, DateTime startUtc, DateTime nowUtc) =>
-        CanChange(status, AppointmentStatus.Cancelled) && startUtc - nowUtc >= MinimumCancelNotice;
+        // Upcoming = Pending or Approved and not finished yet.
+    private static bool IsUpcoming(AppointmentStatus status, DateTime endUtc, DateTime now) =>
+        status is (AppointmentStatus.Pending or AppointmentStatus.Approved) && endUtc > now;
+
+    // The Cancel button shows only if the status allows it and at least 2 hours are left (REQ-FUNC-6.5).
+    private static bool CanCancelNow(AppointmentStatus status, DateTime startUtc, DateTime now) =>
+        CanChange(status, AppointmentStatus.Cancelled) && startUtc - now >= MinimumCancelNotice;
+
+    // The word used in the message: approved, rejected, cancelled or completed.
+    private static string StatusWord(AppointmentStatus status) => status.ToString().ToLowerInvariant();
+
+    // The database keeps UTC, people read local time.
+    private static DateTime ToLocal(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+
+    // A user's full name, or the fallback if it is missing.
+    private async Task<string> NameOfAsync(string userId, string fallback) =>
+        await context.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync() ?? fallback;
 
     private static TransitionResult Done() => new(TransitionOutcome.Done);
 
@@ -265,8 +297,8 @@ public class AppointmentService(
     // The blocking slot, in local time, for the message shown to the provider.
     private static string ConflictMessage(Appointment other)
     {
-        var start = DateTime.SpecifyKind(other.StartUtc, DateTimeKind.Utc).ToLocalTime();
-        var end = DateTime.SpecifyKind(other.EndUtc, DateTimeKind.Utc).ToLocalTime();
+        var start = ToLocal(other.StartUtc);
+        var end = ToLocal(other.EndUtc);
         return $"Time conflict: you already have an approved appointment on {start:dd MMM yyyy} from {start:HH:mm} to {end:HH:mm}.";
     }
 
