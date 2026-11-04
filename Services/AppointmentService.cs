@@ -127,6 +127,40 @@ public class AppointmentService(
         return Done();
     }
 
+    // The Client's own appointments, split into Upcoming and Past (REQ-FUNC-6.6).
+    // Upcoming = Pending or Approved and not finished yet, soonest first. Past = the rest, newest first.
+    public async Task<ClientAppointmentLists> GetClientAppointmentsAsync(string clientId)
+    {
+        var now = DateTime.UtcNow;
+
+        var saved = await context.Appointments.AsNoTracking()
+            .Where(a => a.ClientId == clientId)
+            .Select(a => new { a.Id, ProviderName = a.Provider.FullName, a.StartUtc, a.EndUtc, a.Status })
+            .ToListAsync();
+
+        // Build each row once, keeping the UTC times so the lists can be sorted.
+        var all = saved.Select(a => new
+        {
+            a.StartUtc,
+            a.EndUtc,
+            a.Status,
+            Row = new ClientAppointmentRow(
+                a.Id,
+                a.ProviderName,
+                DateTime.SpecifyKind(a.StartUtc, DateTimeKind.Utc).ToLocalTime(),
+                (int)(a.EndUtc - a.StartUtc).TotalMinutes,
+                a.Status,
+                CanCancelNow(a.Status, a.StartUtc, now))
+        }).ToList();
+
+        var upcoming = all.Where(a => IsUpcoming(a.Status, a.EndUtc, now))
+            .OrderBy(a => a.StartUtc).Select(a => a.Row).ToList();
+        var past = all.Where(a => !IsUpcoming(a.Status, a.EndUtc, now))
+            .OrderByDescending(a => a.StartUtc).Select(a => a.Row).ToList();
+
+        return new ClientAppointmentLists(upcoming, past);
+    }
+
     // Change the date, time and note. The length stays the same. Only Pending or Approved can be updated.
     public async Task<TransitionResult> UpdateAsync(
         int appointmentId, string providerId, DateOnly date, TimeOnly time, string? note)
@@ -212,6 +246,14 @@ public class AppointmentService(
         await audit.LogAsync(userId, action, $"Appointment {appointmentId}");
         await transaction.CommitAsync();
     }
+
+    // Still ahead or happening now, and not finished (Rejected, Cancelled and Completed are always Past).
+    private static bool IsUpcoming(AppointmentStatus status, DateTime endUtc, DateTime nowUtc) =>
+        (status is AppointmentStatus.Pending or AppointmentStatus.Approved) && endUtc > nowUtc;
+
+    // The Client's Cancel button: a cancellable status and at least 2 hours before the start.
+    private static bool CanCancelNow(AppointmentStatus status, DateTime startUtc, DateTime nowUtc) =>
+        CanChange(status, AppointmentStatus.Cancelled) && startUtc - nowUtc >= MinimumCancelNotice;
 
     private static TransitionResult Done() => new(TransitionOutcome.Done);
 
