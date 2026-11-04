@@ -9,18 +9,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Controllers;
 
-// Clients request appointments (REQ-FUNC-6.1). The approve/cancel actions and the lists come in later subtasks.
+// Clients request appointments (REQ-FUNC-6.1). Trainers approve, reject, cancel and update them (REQ-FUNC-6.2 to 6.4).
+// The client lists and cancel rule come in a later subtask.
 [Authorize(Roles = $"{AppRoles.Client},{AppRoles.Trainer}")]
 public class AppointmentsController(
     ApplicationDbContext context,
     IAccessScopeService scope,
+    IEncryptionService encryption,
     AppointmentService appointments) : Controller
 {
-    // The Appointments page. The Client sees the request button, lists are added in a later subtask.
+    // The Appointments page. The Client sees the request button, the Trainer sees pending requests and the agenda.
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        await LoadProvidersAsync();
+        if (scope.IsTrainer)
+            await LoadProviderListsAsync();
+        else
+            await LoadProvidersAsync();
+
         return View();
     }
 
@@ -51,6 +57,84 @@ public class AppointmentsController(
 
         await LoadProvidersAsync();
         return View("Form", model);
+    }
+
+    // ---- Provider actions (Trainer only). The service checks the appointment belongs to this provider. ----
+
+    [HttpPost]
+    [Authorize(Roles = AppRoles.Trainer)]
+    public async Task<IActionResult> Approve(int id) =>
+        Respond(await appointments.ApproveAsync(id, scope.UserId!), "Appointment approved.");
+
+    [HttpPost]
+    [Authorize(Roles = AppRoles.Trainer)]
+    public async Task<IActionResult> Reject(int id) =>
+        Respond(await appointments.RejectAsync(id, scope.UserId!), "Request rejected.");
+
+    [HttpPost]
+    [Authorize(Roles = AppRoles.Trainer)]
+    public async Task<IActionResult> Cancel(int id) =>
+        Respond(await appointments.CancelAsync(id, scope.UserId!), "Appointment cancelled.");
+
+    // Moves an appointment to a new date and time, keeping its length. The note is optional.
+    [HttpPost]
+    [Authorize(Roles = AppRoles.Trainer)]
+    public async Task<IActionResult> Update(int id, DateOnly date, TimeOnly time, string? note)
+    {
+        if (note is { Length: > 500 })
+        {
+            TempData["Error"] = "The note can be at most 500 characters.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        return Respond(await appointments.UpdateAsync(id, scope.UserId!, date, time, note), "Appointment updated.");
+    }
+
+    // Turns the service result into a redirect. Forbidden gives the access denied page,
+    // a time conflict goes to the red banner, anything else to a normal error message.
+    private IActionResult Respond(TransitionResult result, string successMessage)
+    {
+        switch (result.Outcome)
+        {
+            case TransitionOutcome.Forbidden:
+                return Forbid();
+            case TransitionOutcome.Done:
+                TempData["Success"] = successMessage;
+                break;
+            case TransitionOutcome.Conflict:
+                TempData["Conflict"] = result.Message;
+                break;
+            default:
+                TempData["Error"] = result.Message;
+                break;
+        }
+        return RedirectToAction(nameof(Index));
+    }
+
+    // Pending requests, and approved appointments that have not ended yet (the agenda).
+    private async Task LoadProviderListsAsync()
+    {
+        var me = scope.UserId!;
+        var now = DateTime.UtcNow;
+
+        var pending = await context.Appointments.AsNoTracking()
+            .Where(a => a.ProviderId == me && a.Status == AppointmentStatus.Pending && a.EndUtc > now)
+            .OrderBy(a => a.StartUtc)
+            .Select(a => new { a.Id, a.Client.FullName, a.StartUtc, a.EndUtc, a.ReasonEnc, a.Status, a.ProviderNote })
+            .ToListAsync();
+
+        var agenda = await context.Appointments.AsNoTracking()
+            .Where(a => a.ProviderId == me && a.Status == AppointmentStatus.Approved && a.EndUtc > now)
+            .OrderBy(a => a.StartUtc)
+            .Select(a => new { a.Id, a.Client.FullName, a.StartUtc, a.EndUtc, a.ReasonEnc, a.Status, a.ProviderNote })
+            .ToListAsync();
+
+        ViewBag.Pending = pending.Select(ToRow).ToList();
+        ViewBag.Agenda = agenda.Select(ToRow).ToList();
+
+        AppointmentRow ToRow(dynamic a) => new(
+            a.Id, a.FullName, DateTime.SpecifyKind(a.StartUtc, DateTimeKind.Utc).ToLocalTime(),
+            (int)(a.EndUtc - a.StartUtc).TotalMinutes, encryption.Decrypt(a.ReasonEnc), a.Status, a.ProviderNote);
     }
 
     // Fills the provider dropdown: active Trainers (a healthcare professional is a Trainer with a specialty).
