@@ -16,7 +16,7 @@ public enum TransitionOutcome
 {
     Done,           // the change was saved
     Forbidden,      // not this user's appointment (or it does not exist)
-    InvalidChange,  // the status rules do not allow it
+    InvalidChange,  // the status rules do not allow it (or it could not be saved)
     Conflict        // it would overlap another Approved appointment
 }
 
@@ -92,10 +92,9 @@ public class AppointmentService(
         if (conflict is not null)
             return new TransitionResult(TransitionOutcome.Conflict, ConflictMessage(conflict));
 
+        var message = await ClientMessageAsync(appointment, StatusWord(AppointmentStatus.Approved));
         appointment.Status = AppointmentStatus.Approved;
-        await CommitAsync(providerId, "AppointmentApproved", appointment.Id);
-        await NotifyClientAsync(appointment, StatusWord(appointment.Status));
-        return Done();
+        return await CommitAsync(providerId, "AppointmentApproved", appointment.Id, appointment.ClientId, message);
     }
 
     public Task<TransitionResult> RejectAsync(int appointmentId, string providerId, string? note = null) =>
@@ -122,15 +121,13 @@ public class AppointmentService(
             return new TransitionResult(TransitionOutcome.InvalidChange,
                 "An appointment can only be cancelled at least 2 hours before it starts.");
 
-        appointment.Status = AppointmentStatus.Cancelled;
-        await CommitAsync(clientId, "AppointmentCancelled", appointment.Id);
-
         // The Client acted, so the provider is the one told.
         var clientName = await NameOfAsync(clientId, "A client");
         var local = ToLocal(appointment.StartUtc);
-        await notifications.AddAsync(appointment.ProviderId, NotificationType.Alert,
-            $"{clientName} cancelled their appointment on {local:dd MMM yyyy} at {local:HH:mm}.");
-        return Done();
+        var message = $"{clientName} cancelled their appointment on {local:dd MMM yyyy} at {local:HH:mm}.";
+
+        appointment.Status = AppointmentStatus.Cancelled;
+        return await CommitAsync(clientId, "AppointmentCancelled", appointment.Id, appointment.ProviderId, message);
     }
 
     // The Client's own appointments, split into Upcoming and Past (REQ-FUNC-6.6).
@@ -192,18 +189,16 @@ public class AppointmentService(
                 return new TransitionResult(TransitionOutcome.Conflict, ConflictMessage(conflict));
         }
 
+        // Tell the Client the new date and time.
+        var providerName = await NameOfAsync(providerId, "your provider");
+        var message = $"Your appointment with {providerName} was moved to {localStart:dd MMM yyyy} at {localStart:HH:mm}.";
+
         appointment.StartUtc = startUtc;
         appointment.EndUtc = endUtc;
         if (note is not null)
             appointment.ProviderNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
-        await CommitAsync(providerId, "AppointmentUpdated", appointment.Id);
-
-        // Tell the Client the new date and time.
-        var providerName = await NameOfAsync(providerId, "your provider");
-        await notifications.AddAsync(appointment.ClientId, NotificationType.Alert,
-            $"Your appointment with {providerName} was moved to {localStart:dd MMM yyyy} at {localStart:HH:mm}.");
-        return Done();
+        return await CommitAsync(providerId, "AppointmentUpdated", appointment.Id, appointment.ClientId, message);
     }
 
     // True if the provider already has an Approved appointment that overlaps start to end.
@@ -237,47 +232,55 @@ public class AppointmentService(
         if (appointment is null) return Forbidden();
         if (!CanChange(appointment.Status, to)) return NotAllowed(appointment.Status, to);
 
+        var message = await ClientMessageAsync(appointment, StatusWord(to));
         appointment.Status = to;
         if (!string.IsNullOrWhiteSpace(note)) appointment.ProviderNote = note.Trim();
 
-        await CommitAsync(providerId, action, appointment.Id);
-        await NotifyClientAsync(appointment, StatusWord(to));
-        return Done();
+        return await CommitAsync(providerId, action, appointment.Id, appointment.ClientId, message);
     }
 
     // The appointment, only if it belongs to this provider. A missing one and someone else's look the same.
     private Task<Appointment?> FindOwnedAsync(int appointmentId, string providerId) =>
         context.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.ProviderId == providerId);
 
-    // Saves the change and its audit entry in one transaction. If the audit write fails, the change is undone.
-    // userId is whoever made the change (the provider or the client).
-    private async Task CommitAsync(string userId, string action, int appointmentId)
+    // Saves the change, the notification and the audit entry in ONE transaction (REQ-FUNC-8.2).
+    // userId is whoever made the change. notifyUserId is the other party, who gets the message.
+    // If the notification or the audit write fails, the change is undone and the user is told.
+    private async Task<TransitionResult> CommitAsync(
+        string userId, string action, int appointmentId, string notifyUserId, string message)
     {
         await using var transaction = await context.Database.BeginTransactionAsync();
         await context.SaveChangesAsync();
+
+        // AddAsync saves by itself and returns false (instead of throwing) when it cannot.
+        // Leaving here without Commit rolls the whole transaction back.
+        if (!await notifications.AddAsync(notifyUserId, NotificationType.Alert, message))
+            return new TransitionResult(TransitionOutcome.InvalidChange,
+                "The change could not be saved. Please try again.");
+
         await audit.LogAsync(userId, action, $"Appointment {appointmentId}");
         await transaction.CommitAsync();
+        return Done();
     }
 
-    // The provider acted, so the Client is told. The reason is never put in the message (it is private).
-    private async Task NotifyClientAsync(Appointment appointment, string what)
+    // What the Client is told when the provider acts. The reason is never put in the message (it is private).
+    private async Task<string> ClientMessageAsync(Appointment appointment, string what)
     {
         var providerName = await NameOfAsync(appointment.ProviderId, "your provider");
         var local = ToLocal(appointment.StartUtc);
-        await notifications.AddAsync(appointment.ClientId, NotificationType.Alert,
-            $"Your appointment with {providerName} on {local:dd MMM yyyy} at {local:HH:mm} was {what}.");
+        return $"Your appointment with {providerName} on {local:dd MMM yyyy} at {local:HH:mm} was {what}.";
     }
 
-        // Upcoming = Pending or Approved and not finished yet.
+    // The word used in the message: approved, rejected, cancelled or completed.
+    private static string StatusWord(AppointmentStatus status) => status.ToString().ToLowerInvariant();
+
+    // Upcoming = Pending or Approved and not finished yet.
     private static bool IsUpcoming(AppointmentStatus status, DateTime endUtc, DateTime now) =>
         status is (AppointmentStatus.Pending or AppointmentStatus.Approved) && endUtc > now;
 
     // The Cancel button shows only if the status allows it and at least 2 hours are left (REQ-FUNC-6.5).
     private static bool CanCancelNow(AppointmentStatus status, DateTime startUtc, DateTime now) =>
         CanChange(status, AppointmentStatus.Cancelled) && startUtc - now >= MinimumCancelNotice;
-
-    // The word used in the message: approved, rejected, cancelled or completed.
-    private static string StatusWord(AppointmentStatus status) => status.ToString().ToLowerInvariant();
 
     // The database keeps UTC, people read local time.
     private static DateTime ToLocal(DateTime utc) =>
