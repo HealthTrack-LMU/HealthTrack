@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Controllers;
 
-// Clients request appointments (REQ-FUNC-6.1). Trainers approve, reject, cancel and update them (REQ-FUNC-6.2 to 6.4).
-// The client lists and cancel rule come in a later subtask.
+// Clients request appointments, see their upcoming and past ones and cancel them (REQ-FUNC-6.1, 6.5, 6.6).
+// Trainers approve, reject, cancel and update them (REQ-FUNC-6.2 to 6.4).
 [Authorize(Roles = $"{AppRoles.Client},{AppRoles.Trainer}")]
 public class AppointmentsController(
     ApplicationDbContext context,
@@ -18,14 +18,19 @@ public class AppointmentsController(
     IEncryptionService encryption,
     AppointmentService appointments) : Controller
 {
-    // The Appointments page. The Client sees the request button, the Trainer sees pending requests and the agenda.
+    // The Appointments page. The Trainer sees pending requests and the agenda, the Client sees Upcoming and Past.
     [HttpGet]
     public async Task<IActionResult> Index()
     {
         if (scope.IsTrainer)
+        {
             await LoadProviderListsAsync();
+        }
         else
+        {
             await LoadProvidersAsync();
+            ViewBag.Lists = await appointments.GetClientAppointmentsAsync(scope.UserId!);
+        }
 
         return View();
     }
@@ -71,11 +76,6 @@ public class AppointmentsController(
     public async Task<IActionResult> Reject(int id) =>
         Respond(await appointments.RejectAsync(id, scope.UserId!), "Request rejected.");
 
-    [HttpPost]
-    [Authorize(Roles = AppRoles.Trainer)]
-    public async Task<IActionResult> Cancel(int id) =>
-        Respond(await appointments.CancelAsync(id, scope.UserId!), "Appointment cancelled.");
-
     // Moves an appointment to a new date and time, keeping its length. The note is optional.
     [HttpPost]
     [Authorize(Roles = AppRoles.Trainer)]
@@ -88,6 +88,18 @@ public class AppointmentsController(
         }
 
         return Respond(await appointments.UpdateAsync(id, scope.UserId!, date, time, note), "Appointment updated.");
+    }
+
+    // Cancel is used by both roles. A Client can cancel only their own appointment, at least 2 hours before
+    // the start. A Trainer can cancel appointments where they are the provider.
+    [HttpPost]
+    public async Task<IActionResult> Cancel(int id)
+    {
+        var result = scope.IsClient
+            ? await appointments.CancelAsClientAsync(id, scope.UserId!)
+            : await appointments.CancelAsync(id, scope.UserId!);
+
+        return Respond(result, "Appointment cancelled.");
     }
 
     // Turns the service result into a redirect. Forbidden gives the access denied page,
