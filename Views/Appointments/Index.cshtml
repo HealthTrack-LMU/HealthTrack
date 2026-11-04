@@ -1,3 +1,4 @@
+
 @using HealthTrack.Models
 @using HealthTrack.ViewModels
 @using Microsoft.AspNetCore.Mvc.Rendering
@@ -6,6 +7,7 @@
     var providers = ViewBag.Providers as List<SelectListItem> ?? [];
     var pending = ViewBag.Pending as List<AppointmentRow> ?? [];
     var agenda = ViewBag.Agenda as List<AppointmentRow> ?? [];
+    var lists = ViewBag.Lists as ClientAppointmentLists;
     var isClient = User.IsInRole(AppRoles.Client);
     var conflict = TempData["Conflict"] as string;
     var error = TempData["Error"] as string;
@@ -14,7 +16,7 @@
 <partial name="_PageStyles" />
 <partial name="_StatusMessages" />
 
-@* Small styles for the Trainer tables, cards and the red banner *@
+@* Small styles for the tables, cards, tabs, status pills and the red banner *@
 <style>
     .apt-banner { display: flex; gap: .75rem; align-items: flex-start; padding: .9rem 1rem; margin-bottom: 1rem;
                   border-radius: 10px; background: #fdecec; border: 1px solid #f5b5b5; color: #8a1c1c; }
@@ -34,6 +36,15 @@
     .apt-card .who { color: #374151; margin: .15rem 0; }
     .apt-card .why { color: #6b7280; font-size: .9rem; margin-bottom: .6rem; }
     .apt-empty { color: #6b7280; padding: .75rem 0; }
+    .apt-tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
+    .apt-tab { border: 1px solid #e5e7eb; background: #fff; color: #374151; padding: .45rem 1rem; border-radius: 999px; cursor: pointer; font: inherit; }
+    .apt-tab.active { background: #111; border-color: #111; color: #fff; }
+    .apt-pill { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+    .apt-pill.pending { background: #fff4d6; color: #8a6100; }
+    .apt-pill.approved { background: #dcf5e4; color: #176b3a; }
+    .apt-pill.rejected { background: #fdecec; color: #8a1c1c; }
+    .apt-pill.cancelled { background: #eceef1; color: #4b5563; }
+    .apt-pill.completed { background: #e0ecff; color: #1d4ed8; }
 </style>
 
 @* Heading and button match the prototype's Appointments page *@
@@ -55,12 +66,103 @@
     }
 </div>
 
-@if (isClient)
+@* A refused change (for example a cancel with less than 2 hours left) shows here for both roles *@
+@if (!string.IsNullOrEmpty(error))
 {
-    @* The upcoming, past and pending lists for the Client are added in a later subtask *@
-    <p class="muted">Your upcoming and past appointments will appear here.</p>
+    <div class="apt-banner" role="alert">
+        <span aria-hidden="true">⚠</span>
+        <div>@error</div>
+    </div>
 }
-else
+
+@if (isClient && lists is not null)
+{
+    @* The Client's own appointments: Upcoming and Past, each with a status and (when allowed) a Cancel button *@
+    <div class="apt-tabs" role="tablist">
+        <button type="button" class="apt-tab active" data-apt-tab="upcoming">Upcoming <span class="apt-count">(@lists.Upcoming.Count)</span></button>
+        <button type="button" class="apt-tab" data-apt-tab="past">Past <span class="apt-count">(@lists.Past.Count)</span></button>
+    </div>
+
+    <div data-apt-panel="upcoming">
+        @if (lists.Upcoming.Count == 0)
+        {
+            <p class="apt-empty">No upcoming appointments. Use "Request appointment" to book one.</p>
+        }
+        else
+        {
+            <table class="apt-table">
+                <thead>
+                    <tr><th>Provider</th><th>Date and time</th><th>Duration</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in lists.Upcoming)
+                    {
+                        <tr>
+                            <td>@row.ProviderName</td>
+                            <td>@row.StartLocal.ToString("ddd dd MMM yyyy, HH:mm")</td>
+                            <td>@row.DurationMinutes min</td>
+                            <td><span class="apt-pill @row.Status.ToString().ToLower()">@row.Status</span></td>
+                            <td>
+                                @if (row.CanCancel)
+                                {
+                                    <button type="button" class="btn btn-ghost" data-dialog-open="cancel-dialog" data-cancel-id="@row.Id">Cancel</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div data-apt-panel="past" hidden>
+        @if (lists.Past.Count == 0)
+        {
+            <p class="apt-empty">No past appointments yet.</p>
+        }
+        else
+        {
+            <table class="apt-table">
+                <thead>
+                    <tr><th>Provider</th><th>Date and time</th><th>Duration</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in lists.Past)
+                    {
+                        <tr>
+                            <td>@row.ProviderName</td>
+                            <td>@row.StartLocal.ToString("ddd dd MMM yyyy, HH:mm")</td>
+                            <td>@row.DurationMinutes min</td>
+                            <td><span class="apt-pill @row.Status.ToString().ToLower()">@row.Status</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    @* Confirmation before a cancel. Only built when there is something the Client can cancel. *@
+    @if (lists.Upcoming.Any(r => r.CanCancel))
+    {
+        <dialog id="cancel-dialog" class="app-dialog">
+            <form asp-action="Cancel" method="post">
+                <input type="hidden" name="id" id="cancel-id" value="" />
+                <div class="app-dialog-head">
+                    <h3>Cancel this appointment?</h3>
+                    <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+                </div>
+                <div class="app-dialog-body">
+                    <p>This cannot be undone. An appointment can be cancelled up to 2 hours before it starts.</p>
+                </div>
+                <div class="app-dialog-foot">
+                    <button type="button" class="btn btn-ghost" data-dialog-close>Keep it</button>
+                    <button type="submit" class="btn btn-primary">Yes, cancel appointment</button>
+                </div>
+            </form>
+        </dialog>
+    }
+}
+else if (!isClient)
 {
     @* Red banner when approving or moving would overlap an Approved appointment (BR-04) *@
     @if (!string.IsNullOrEmpty(conflict))
@@ -71,13 +173,6 @@ else
                 <strong>Appointment not changed</strong>
                 @conflict
             </div>
-        </div>
-    }
-    @if (!string.IsNullOrEmpty(error))
-    {
-        <div class="apt-banner" role="alert">
-            <span aria-hidden="true">⚠</span>
-            <div>@error</div>
         </div>
     }
 
@@ -238,4 +333,5 @@ else
 @section Scripts {
     <partial name="_FormScripts" />
     <script src="~/js/dialogs.js"></script>
+    <script src="~/js/appointments.js"></script>
 }
