@@ -219,6 +219,23 @@ public sealed class AppointmentTransitionTests
 
         Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
     }
+
+    
+    // ---- Audit ----
+
+    // Every change writes an audit entry for the provider who made it.
+    [TestMethod]
+    public async Task GivenProviderApproves_WhenSaved_ThenAnAuditEntryIsRecorded()
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var id = await f.AddAsync(Slot(10), Slot(11), AppointmentStatus.Pending);
+
+        await f.Service.ApproveAsync(id, f.ProviderId);
+
+        var detail = $"Appointment {id}";
+        Assert.IsTrue(await f.Db.AuditLogs.AnyAsync(a =>
+            a.UserId == f.ProviderId && a.Action == "AppointmentApproved" && a.Detail == detail));
+    }
 }
 
 // Gives each test its own database, a provider and a client, and a way to add appointments.
