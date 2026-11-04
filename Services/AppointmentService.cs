@@ -29,7 +29,8 @@ public sealed record TransitionResult(TransitionOutcome Outcome, string? Message
 public class AppointmentService(
     ApplicationDbContext context,
     IEncryptionService encryption,
-    NotificationService notifications)
+    NotificationService notifications,
+    IAuditService audit)
 {
     // A Client requests an appointment (REQ-FUNC-6.1, 6.2). It is saved as Pending and the provider is notified.
     public async Task<RequestResult> RequestAsync(string clientId, AppointmentRequestViewModel request)
@@ -179,10 +180,14 @@ public class AppointmentService(
     private Task<Appointment?> FindOwnedAsync(int appointmentId, string providerId) =>
         context.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.ProviderId == providerId);
 
-    // Saves the change. The next step wraps this in a transaction with an audit entry.
-    private Task CommitAsync(string providerId, string action, int appointmentId) =>
-        context.SaveChangesAsync();
-
+      // Saves the change and its audit entry in one transaction. If the audit write fails, the change is undone.
+    private async Task CommitAsync(string providerId, string action, int appointmentId)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await context.SaveChangesAsync();
+        await audit.LogAsync(providerId, action, $"Appointment {appointmentId}");
+        await transaction.CommitAsync();
+    }
     private static TransitionResult Done() => new(TransitionOutcome.Done);
 
     private static TransitionResult Forbidden() => new(TransitionOutcome.Forbidden);
