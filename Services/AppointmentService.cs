@@ -1,4 +1,3 @@
-
 using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.ViewModels;
@@ -12,7 +11,21 @@ public sealed record RequestResult(Appointment? Appointment, string? Error)
     public bool Succeeded => Appointment is not null;
 }
 
-// Appointment rules: requesting, the overlap test, and later the status changes (BR-04, BR-05).
+// What happened when a provider acted on an appointment.
+public enum TransitionOutcome
+{
+    Done,           // the change was saved
+    Forbidden,      // not this provider's appointment (or it does not exist)
+    InvalidChange,  // the status rules do not allow it
+    Conflict        // it would overlap another Approved appointment
+}
+
+public sealed record TransitionResult(TransitionOutcome Outcome, string? Message = null)
+{
+    public bool Succeeded => Outcome == TransitionOutcome.Done;
+}
+
+// Appointment rules: requesting, the overlap test and the status changes (BR-04, BR-05).
 public class AppointmentService(
     ApplicationDbContext context,
     IEncryptionService encryption,
@@ -50,22 +63,139 @@ public class AppointmentService(
         return new RequestResult(appointment, null);
     }
 
+    // The allowed status changes (BR-05). Every other change is refused.
+    //   Pending  to Approved, Rejected or Cancelled
+    //   Approved to Completed or Cancelled
+    public static bool CanChange(AppointmentStatus from, AppointmentStatus to) => (from, to) switch
+    {
+        (AppointmentStatus.Pending, AppointmentStatus.Approved) => true,
+        (AppointmentStatus.Pending, AppointmentStatus.Rejected) => true,
+        (AppointmentStatus.Pending, AppointmentStatus.Cancelled) => true,
+        (AppointmentStatus.Approved, AppointmentStatus.Completed) => true,
+        (AppointmentStatus.Approved, AppointmentStatus.Cancelled) => true,
+        _ => false
+    };
+
+    // Approve a Pending request, unless it overlaps another Approved appointment of the same provider (BR-04).
+    public async Task<TransitionResult> ApproveAsync(int appointmentId, string providerId)
+    {
+        var appointment = await FindOwnedAsync(appointmentId, providerId);
+        if (appointment is null) return Forbidden();
+        if (!CanChange(appointment.Status, AppointmentStatus.Approved))
+            return NotAllowed(appointment.Status, AppointmentStatus.Approved);
+
+        // The message names the time slot that blocks it.
+        var conflict = await FindConflictAsync(appointment.ProviderId, appointment.StartUtc, appointment.EndUtc, appointment.Id);
+        if (conflict is not null)
+            return new TransitionResult(TransitionOutcome.Conflict, ConflictMessage(conflict));
+
+        appointment.Status = AppointmentStatus.Approved;
+        await CommitAsync(providerId, "AppointmentApproved", appointment.Id);
+        return Done();
+    }
+
+    public Task<TransitionResult> RejectAsync(int appointmentId, string providerId, string? note = null) =>
+        ChangeStatusAsync(appointmentId, providerId, AppointmentStatus.Rejected, "AppointmentRejected", note);
+
+    public Task<TransitionResult> CancelAsync(int appointmentId, string providerId, string? note = null) =>
+        ChangeStatusAsync(appointmentId, providerId, AppointmentStatus.Cancelled, "AppointmentCancelled", note);
+
+    public Task<TransitionResult> CompleteAsync(int appointmentId, string providerId) =>
+        ChangeStatusAsync(appointmentId, providerId, AppointmentStatus.Completed, "AppointmentCompleted", null);
+
+    // Change the date, time and note. The length stays the same. Only Pending or Approved can be updated.
+    public async Task<TransitionResult> UpdateAsync(
+        int appointmentId, string providerId, DateOnly date, TimeOnly time, string? note)
+    {
+        var appointment = await FindOwnedAsync(appointmentId, providerId);
+        if (appointment is null) return Forbidden();
+        if (appointment.Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved))
+            return new TransitionResult(TransitionOutcome.InvalidChange,
+                "Only pending or approved appointments can be updated.");
+
+        var localStart = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Local);
+        if (localStart <= DateTime.Now)
+            return new TransitionResult(TransitionOutcome.InvalidChange, "Choose a date and time in the future.");
+
+        var startUtc = localStart.ToUniversalTime();
+        var endUtc = startUtc + (appointment.EndUtc - appointment.StartUtc);
+
+        // An Approved appointment must not move onto another Approved one.
+        if (appointment.Status == AppointmentStatus.Approved)
+        {
+            var conflict = await FindConflictAsync(providerId, startUtc, endUtc, appointment.Id);
+            if (conflict is not null)
+                return new TransitionResult(TransitionOutcome.Conflict, ConflictMessage(conflict));
+        }
+
+        appointment.StartUtc = startUtc;
+        appointment.EndUtc = endUtc;
+        if (note is not null)
+            appointment.ProviderNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+
+        await CommitAsync(providerId, "AppointmentUpdated", appointment.Id);
+        return Done();
+    }
+
     // True if the provider already has an Approved appointment that overlaps start to end.
+    public async Task<bool> HasOverlapAsync(string providerId, DateTime startUtc, DateTime endUtc, int? excludeId = null) =>
+        await FindConflictAsync(providerId, startUtc, endUtc, excludeId) is not null;
+
+    // The Approved appointment that overlaps start to end, or null if there is none.
     // Overlap rule (Appendix C.1): A.start < B.end and A.end > B.start, so back-to-back is allowed.
     // excludeId skips one appointment, so an appointment never conflicts with itself.
-    public async Task<bool> HasOverlapAsync(string providerId, DateTime startUtc, DateTime endUtc, int? excludeId = null)
+    public async Task<Appointment?> FindConflictAsync(
+        string providerId, DateTime startUtc, DateTime endUtc, int? excludeId = null)
     {
         // Refuse a bad range before touching the database.
         if (startUtc >= endUtc)
             throw new ArgumentException("End time must be after the start time.");
 
         // One query. Only Approved ones block (Pending, Rejected, Cancelled, Completed are ignored).
-        return await context.Appointments.AnyAsync(a =>
+        return await context.Appointments.AsNoTracking().FirstOrDefaultAsync(a =>
             a.ProviderId == providerId
             && a.Status == AppointmentStatus.Approved
             && (excludeId == null || a.Id != excludeId)
             && a.StartUtc < endUtc
             && a.EndUtc > startUtc);
+    }
+
+    // Shared by Reject, Cancel and Complete: check the rules, set the status, keep the provider's note.
+    private async Task<TransitionResult> ChangeStatusAsync(
+        int appointmentId, string providerId, AppointmentStatus to, string action, string? note)
+    {
+        var appointment = await FindOwnedAsync(appointmentId, providerId);
+        if (appointment is null) return Forbidden();
+        if (!CanChange(appointment.Status, to)) return NotAllowed(appointment.Status, to);
+
+        appointment.Status = to;
+        if (!string.IsNullOrWhiteSpace(note)) appointment.ProviderNote = note.Trim();
+
+        await CommitAsync(providerId, action, appointment.Id);
+        return Done();
+    }
+
+    // The appointment, only if it belongs to this provider. A missing one and someone else's look the same.
+    private Task<Appointment?> FindOwnedAsync(int appointmentId, string providerId) =>
+        context.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.ProviderId == providerId);
+
+    // Saves the change. The next step wraps this in a transaction with an audit entry.
+    private Task CommitAsync(string providerId, string action, int appointmentId) =>
+        context.SaveChangesAsync();
+
+    private static TransitionResult Done() => new(TransitionOutcome.Done);
+
+    private static TransitionResult Forbidden() => new(TransitionOutcome.Forbidden);
+
+    private static TransitionResult NotAllowed(AppointmentStatus from, AppointmentStatus to) =>
+        new(TransitionOutcome.InvalidChange, $"A {from} appointment cannot be changed to {to}.");
+
+    // The blocking slot, in local time, for the message shown to the provider.
+    private static string ConflictMessage(Appointment other)
+    {
+        var start = DateTime.SpecifyKind(other.StartUtc, DateTimeKind.Utc).ToLocalTime();
+        var end = DateTime.SpecifyKind(other.EndUtc, DateTimeKind.Utc).ToLocalTime();
+        return $"Time conflict: you already have an approved appointment on {start:dd MMM yyyy} from {start:HH:mm} to {end:HH:mm}.";
     }
 
     // True when the id belongs to an active user in the Trainer role.
