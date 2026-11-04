@@ -11,11 +11,11 @@ public sealed record RequestResult(Appointment? Appointment, string? Error)
     public bool Succeeded => Appointment is not null;
 }
 
-// What happened when a provider acted on an appointment.
+// What happened when someone acted on an appointment.
 public enum TransitionOutcome
 {
     Done,           // the change was saved
-    Forbidden,      // not this provider's appointment (or it does not exist)
+    Forbidden,      // not this user's appointment (or it does not exist)
     InvalidChange,  // the status rules do not allow it
     Conflict        // it would overlap another Approved appointment
 }
@@ -32,6 +32,9 @@ public class AppointmentService(
     NotificationService notifications,
     IAuditService audit)
 {
+    // A Client must cancel at least this long before the start (REQ-FUNC-6.5).
+    public static readonly TimeSpan MinimumCancelNotice = TimeSpan.FromHours(2);
+
     // A Client requests an appointment (REQ-FUNC-6.1, 6.2). It is saved as Pending and the provider is notified.
     public async Task<RequestResult> RequestAsync(string clientId, AppointmentRequestViewModel request)
     {
@@ -103,6 +106,26 @@ public class AppointmentService(
 
     public Task<TransitionResult> CompleteAsync(int appointmentId, string providerId) =>
         ChangeStatusAsync(appointmentId, providerId, AppointmentStatus.Completed, "AppointmentCompleted", null);
+
+    // A Client cancels their own Pending or Approved appointment, at least 2 hours before it starts.
+    public async Task<TransitionResult> CancelAsClientAsync(int appointmentId, string clientId)
+    {
+        // Only the owner. A missing one and someone else's look the same.
+        var appointment = await context.Appointments
+            .FirstOrDefaultAsync(a => a.Id == appointmentId && a.ClientId == clientId);
+        if (appointment is null) return Forbidden();
+        if (!CanChange(appointment.Status, AppointmentStatus.Cancelled))
+            return NotAllowed(appointment.Status, AppointmentStatus.Cancelled);
+
+        // Less than 2 hours left (or already started) is refused.
+        if (appointment.StartUtc - DateTime.UtcNow < MinimumCancelNotice)
+            return new TransitionResult(TransitionOutcome.InvalidChange,
+                "An appointment can only be cancelled at least 2 hours before it starts.");
+
+        appointment.Status = AppointmentStatus.Cancelled;
+        await CommitAsync(clientId, "AppointmentCancelled", appointment.Id);
+        return Done();
+    }
 
     // Change the date, time and note. The length stays the same. Only Pending or Approved can be updated.
     public async Task<TransitionResult> UpdateAsync(
@@ -180,14 +203,16 @@ public class AppointmentService(
     private Task<Appointment?> FindOwnedAsync(int appointmentId, string providerId) =>
         context.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.ProviderId == providerId);
 
-      // Saves the change and its audit entry in one transaction. If the audit write fails, the change is undone.
-    private async Task CommitAsync(string providerId, string action, int appointmentId)
+    // Saves the change and its audit entry in one transaction. If the audit write fails, the change is undone.
+    // userId is whoever made the change (the provider or the client).
+    private async Task CommitAsync(string userId, string action, int appointmentId)
     {
         await using var transaction = await context.Database.BeginTransactionAsync();
         await context.SaveChangesAsync();
-        await audit.LogAsync(providerId, action, $"Appointment {appointmentId}");
+        await audit.LogAsync(userId, action, $"Appointment {appointmentId}");
         await transaction.CommitAsync();
     }
+
     private static TransitionResult Done() => new(TransitionOutcome.Done);
 
     private static TransitionResult Forbidden() => new(TransitionOutcome.Forbidden);
