@@ -12,6 +12,7 @@ namespace HealthTrack.Tests.Services;
 //   When the change is saved
 //   Then the Client receives an appointment approved notification
 // Every change notifies the party who did NOT act. A refused change notifies nobody.
+// The change and its notification are saved together: if one fails, both are undone.
 [TestClass]
 [TestCategory("Database")]
 public sealed class AppointmentNotificationTests
@@ -60,6 +61,17 @@ public sealed class AppointmentNotificationTests
         // The notifications this user has received (read fresh from the database).
         public Task<List<Notification>> NotesForAsync(string userId) =>
             Db.Notifications.AsNoTracking().Where(n => n.UserId == userId).ToListAsync();
+
+        // Makes saving any notification fail (Id is never negative), to prove the change is undone with it.
+        public Task BlockNotificationsAsync() =>
+            Db.Database.ExecuteSqlRawAsync("ALTER TABLE [Notifications] ADD CONSTRAINT [CK_Test_NoNotes] CHECK ([Id] < 0)");
+
+        // The saved status and start, read fresh from the database.
+        public async Task<AppointmentStatus> StatusOfAsync(int id) =>
+            (await Db.Appointments.AsNoTracking().SingleAsync(a => a.Id == id)).Status;
+
+        public async Task<DateTime> StartOfAsync(int id) =>
+            (await Db.Appointments.AsNoTracking().SingleAsync(a => a.Id == id)).StartUtc;
 
         public void Dispose()
         {
@@ -177,5 +189,63 @@ public sealed class AppointmentNotificationTests
 
         Assert.IsEmpty(await s.NotesForAsync(s.ClientId));
         Assert.IsEmpty(await s.NotesForAsync(s.ProviderId));
+    }
+
+    // ---- The change and its notification are saved together ----
+    // If the notification cannot be saved, the change is undone and the user is told it failed.
+
+    [TestMethod]
+    public async Task GivenNotificationFails_WhenProviderApproves_ThenTheApprovalIsUndone()
+    {
+        using var s = await Setup.CreateAsync();
+        var id = await s.AddAsync(AppointmentStatus.Pending, Day);
+        await s.BlockNotificationsAsync();
+
+        var result = await s.Service.ApproveAsync(id, s.ProviderId);
+
+        Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
+        Assert.AreEqual(AppointmentStatus.Pending, await s.StatusOfAsync(id));
+    }
+
+    // Reject, Cancel and Complete share one code path, so Reject covers all three.
+    [TestMethod]
+    public async Task GivenNotificationFails_WhenProviderRejects_ThenTheRejectionIsUndone()
+    {
+        using var s = await Setup.CreateAsync();
+        var id = await s.AddAsync(AppointmentStatus.Pending, Day);
+        await s.BlockNotificationsAsync();
+
+        var result = await s.Service.RejectAsync(id, s.ProviderId);
+
+        Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
+        Assert.AreEqual(AppointmentStatus.Pending, await s.StatusOfAsync(id));
+    }
+
+    [TestMethod]
+    public async Task GivenNotificationFails_WhenClientCancels_ThenTheCancellationIsUndone()
+    {
+        using var s = await Setup.CreateAsync();
+        var id = await s.AddAsync(AppointmentStatus.Approved, Day);
+        await s.BlockNotificationsAsync();
+
+        var result = await s.Service.CancelAsClientAsync(id, s.ClientId);
+
+        Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
+        Assert.AreEqual(AppointmentStatus.Approved, await s.StatusOfAsync(id));
+    }
+
+    [TestMethod]
+    public async Task GivenNotificationFails_WhenProviderMovesIt_ThenTheOldTimeIsKept()
+    {
+        using var s = await Setup.CreateAsync();
+        var id = await s.AddAsync(AppointmentStatus.Approved, Day);
+        var before = await s.StartOfAsync(id);
+        await s.BlockNotificationsAsync();
+
+        var result = await s.Service.UpdateAsync(
+            id, s.ProviderId, DateOnly.FromDateTime(DateTime.Today.AddDays(3)), new TimeOnly(14, 0), null);
+
+        Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
+        Assert.AreEqual(before, await s.StartOfAsync(id));
     }
 }
