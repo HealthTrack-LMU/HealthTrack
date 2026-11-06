@@ -1,0 +1,337 @@
+
+@using HealthTrack.Models
+@using HealthTrack.ViewModels
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    ViewData["Title"] = "Appointments";
+    var providers = ViewBag.Providers as List<SelectListItem> ?? [];
+    var pending = ViewBag.Pending as List<AppointmentRow> ?? [];
+    var agenda = ViewBag.Agenda as List<AppointmentRow> ?? [];
+    var lists = ViewBag.Lists as ClientAppointmentLists;
+    var isClient = User.IsInRole(AppRoles.Client);
+    var conflict = TempData["Conflict"] as string;
+    var error = TempData["Error"] as string;
+}
+
+<partial name="_PageStyles" />
+<partial name="_StatusMessages" />
+
+@* Small styles for the tables, cards, tabs, status pills and the red banner *@
+<style>
+    .apt-banner { display: flex; gap: .75rem; align-items: flex-start; padding: .9rem 1rem; margin-bottom: 1rem;
+                  border-radius: 10px; background: #fdecec; border: 1px solid #f5b5b5; color: #8a1c1c; }
+    .apt-banner strong { display: block; margin-bottom: .15rem; }
+    .apt-section { margin-bottom: 1.75rem; }
+    .apt-section h3 { margin: 0 0 .75rem; font-size: 1.05rem; }
+    .apt-count { color: #6b7280; font-weight: 400; }
+    .apt-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid #e5e7eb; }
+    .apt-table th, .apt-table td { padding: .7rem .9rem; text-align: left; border-bottom: 1px solid #eef0f3; vertical-align: middle; }
+    .apt-table th { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: #6b7280; background: #f9fafb; }
+    .apt-table tr:last-child td { border-bottom: 0; }
+    .apt-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .apt-actions form { margin: 0; }
+    .apt-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+    .apt-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: .9rem 1rem; }
+    .apt-card .when { font-weight: 600; }
+    .apt-card .who { color: #374151; margin: .15rem 0; }
+    .apt-card .why { color: #6b7280; font-size: .9rem; margin-bottom: .6rem; }
+    .apt-empty { color: #6b7280; padding: .75rem 0; }
+    .apt-tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
+    .apt-tab { border: 1px solid #e5e7eb; background: #fff; color: #374151; padding: .45rem 1rem; border-radius: 999px; cursor: pointer; font: inherit; }
+    .apt-tab.active { background: #111; border-color: #111; color: #fff; }
+    .apt-pill { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+    .apt-pill.pending { background: #fff4d6; color: #8a6100; }
+    .apt-pill.approved { background: #dcf5e4; color: #176b3a; }
+    .apt-pill.rejected { background: #fdecec; color: #8a1c1c; }
+    .apt-pill.cancelled { background: #eceef1; color: #4b5563; }
+    .apt-pill.completed { background: #e0ecff; color: #1d4ed8; }
+</style>
+
+@* Heading and button match the prototype's Appointments page *@
+<div class="page-head page-head-row">
+    <div>
+        <h2>Appointments</h2>
+        @if (isClient)
+        {
+            <p class="muted">Request a session and track your bookings.</p>
+        }
+        else
+        {
+            <p class="muted">Approve requests and manage your agenda.</p>
+        }
+    </div>
+    @if (isClient)
+    {
+        <button type="button" class="btn btn-primary" data-dialog-open="appointment-dialog">+ Request appointment</button>
+    }
+</div>
+
+@* A refused change (for example a cancel with less than 2 hours left) shows here for both roles *@
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="apt-banner" role="alert">
+        <span aria-hidden="true">⚠</span>
+        <div>@error</div>
+    </div>
+}
+
+@if (isClient && lists is not null)
+{
+    @* The Client's own appointments: Upcoming and Past, each with a status and (when allowed) a Cancel button *@
+    <div class="apt-tabs" role="tablist">
+        <button type="button" class="apt-tab active" data-apt-tab="upcoming">Upcoming <span class="apt-count">(@lists.Upcoming.Count)</span></button>
+        <button type="button" class="apt-tab" data-apt-tab="past">Past <span class="apt-count">(@lists.Past.Count)</span></button>
+    </div>
+
+    <div data-apt-panel="upcoming">
+        @if (lists.Upcoming.Count == 0)
+        {
+            <p class="apt-empty">No upcoming appointments. Use "Request appointment" to book one.</p>
+        }
+        else
+        {
+            <table class="apt-table">
+                <thead>
+                    <tr><th>Provider</th><th>Date and time</th><th>Duration</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in lists.Upcoming)
+                    {
+                        <tr>
+                            <td>@row.ProviderName</td>
+                            <td>@row.StartLocal.ToString("ddd dd MMM yyyy, HH:mm")</td>
+                            <td>@row.DurationMinutes min</td>
+                            <td><span class="apt-pill @row.Status.ToString().ToLower()">@row.Status</span></td>
+                            <td>
+                                @if (row.CanCancel)
+                                {
+                                    <button type="button" class="btn btn-ghost" data-dialog-open="cancel-dialog" data-cancel-id="@row.Id">Cancel</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div data-apt-panel="past" hidden>
+        @if (lists.Past.Count == 0)
+        {
+            <p class="apt-empty">No past appointments yet.</p>
+        }
+        else
+        {
+            <table class="apt-table">
+                <thead>
+                    <tr><th>Provider</th><th>Date and time</th><th>Duration</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in lists.Past)
+                    {
+                        <tr>
+                            <td>@row.ProviderName</td>
+                            <td>@row.StartLocal.ToString("ddd dd MMM yyyy, HH:mm")</td>
+                            <td>@row.DurationMinutes min</td>
+                            <td><span class="apt-pill @row.Status.ToString().ToLower()">@row.Status</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    @* Confirmation before a cancel. Only built when there is something the Client can cancel. *@
+    @if (lists.Upcoming.Any(r => r.CanCancel))
+    {
+        <dialog id="cancel-dialog" class="app-dialog">
+            <form asp-action="Cancel" method="post">
+                <input type="hidden" name="id" id="cancel-id" value="" />
+                <div class="app-dialog-head">
+                    <h3>Cancel this appointment?</h3>
+                    <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+                </div>
+                <div class="app-dialog-body">
+                    <p>This cannot be undone. An appointment can be cancelled up to 2 hours before it starts.</p>
+                </div>
+                <div class="app-dialog-foot">
+                    <button type="button" class="btn btn-ghost" data-dialog-close>Keep it</button>
+                    <button type="submit" class="btn btn-primary">Yes, cancel appointment</button>
+                </div>
+            </form>
+        </dialog>
+    }
+}
+else if (!isClient)
+{
+    @* Red banner when approving or moving would overlap an Approved appointment (BR-04) *@
+    @if (!string.IsNullOrEmpty(conflict))
+    {
+        <div class="apt-banner" role="alert">
+            <span aria-hidden="true">⚠</span>
+            <div>
+                <strong>Appointment not changed</strong>
+                @conflict
+            </div>
+        </div>
+    }
+
+    @* Pending requests: Approve or Reject *@
+    <section class="apt-section">
+        <h3>Pending requests <span class="apt-count">(@pending.Count)</span></h3>
+        @if (pending.Count == 0)
+        {
+            <p class="apt-empty">No pending requests.</p>
+        }
+        else
+        {
+            <table class="apt-table">
+                <thead>
+                    <tr><th>Client</th><th>Requested</th><th>Duration</th><th>Reason</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in pending)
+                    {
+                        <tr>
+                            <td>@row.ClientName</td>
+                            <td>@row.StartLocal.ToString("ddd dd MMM, HH:mm")</td>
+                            <td>@row.DurationMinutes min</td>
+                            <td>@row.Reason</td>
+                            <td>
+                                <div class="apt-actions">
+                                    <form asp-action="Approve" method="post">
+                                        <input type="hidden" name="id" value="@row.Id" />
+                                        <button type="submit" class="btn btn-primary">Approve</button>
+                                    </form>
+                                    <form asp-action="Reject" method="post">
+                                        <input type="hidden" name="id" value="@row.Id" />
+                                        <button type="submit" class="btn btn-ghost">Reject</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    @* Agenda: Approved appointments that have not ended. The provider can move or cancel them. *@
+    <section class="apt-section">
+        <h3>Your agenda <span class="apt-count">(@agenda.Count)</span></h3>
+        @if (agenda.Count == 0)
+        {
+            <p class="apt-empty">No approved appointments yet.</p>
+        }
+        else
+        {
+            <div class="apt-cards">
+                @foreach (var row in agenda)
+                {
+                    <div class="apt-card">
+                        <div class="when">
+                            @row.StartLocal.ToString("ddd dd MMM, HH:mm") – @row.StartLocal.AddMinutes(row.DurationMinutes).ToString("HH:mm")
+                        </div>
+                        <div class="who">@row.ClientName</div>
+                        <div class="why">@row.Reason</div>
+                        <div class="apt-actions">
+                            <button type="button" class="btn btn-ghost" data-dialog-open="update-dialog-@row.Id">Update</button>
+                            <form asp-action="Cancel" method="post">
+                                <input type="hidden" name="id" value="@row.Id" />
+                                <button type="submit" class="btn btn-ghost">Cancel</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    @* Popup to move this appointment to a new date and time *@
+                    <dialog id="update-dialog-@row.Id" class="app-dialog">
+                        <form asp-action="Update" method="post" novalidate>
+                            <input type="hidden" name="id" value="@row.Id" />
+                            <div class="app-dialog-head">
+                                <h3>Update appointment</h3>
+                                <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+                            </div>
+                            <div class="app-dialog-body">
+                                <div class="app-dialog-grid">
+                                    <div>
+                                        <label class="form-label" for="up-date-@row.Id">Date</label>
+                                        <input id="up-date-@row.Id" name="date" type="date" class="form-control"
+                                               value="@row.StartLocal.ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label" for="up-time-@row.Id">Time</label>
+                                        <input id="up-time-@row.Id" name="time" type="time" class="form-control"
+                                               value="@row.StartLocal.ToString("HH:mm")" />
+                                    </div>
+                                    <div class="full">
+                                        <label class="form-label" for="up-note-@row.Id">Note for the client (optional)</label>
+                                        <textarea id="up-note-@row.Id" name="note" class="form-control" rows="3" maxlength="500">@row.ProviderNote</textarea>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="app-dialog-foot">
+                                <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+                                <button type="submit" class="btn btn-primary">Save changes</button>
+                            </div>
+                        </form>
+                    </dialog>
+                }
+            </div>
+        }
+    </section>
+}
+
+@if (isClient)
+{
+    @* Popup form for a new request. Posts to Create, the server checks the same rules. *@
+    <dialog id="appointment-dialog" class="app-dialog">
+        <form asp-action="Create" method="post" novalidate>
+            <div class="app-dialog-head">
+                <h3>Request an appointment</h3>
+                <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+            </div>
+            <div class="app-dialog-body">
+                <div class="app-dialog-grid">
+                    <div class="full">
+                        <label class="form-label" for="ap-provider">Provider</label>
+                        <select id="ap-provider" name="ProviderId" asp-items="providers" class="form-control">
+                            <option value="">Choose a provider</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="ap-date">Date</label>
+                        <input id="ap-date" name="Date" type="date" class="form-control"
+                               value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="ap-time">Time</label>
+                        <input id="ap-time" name="Time" type="time" class="form-control" value="10:00" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="ap-duration">Duration</label>
+                        <select id="ap-duration" name="DurationMinutes" class="form-control">
+                            <option value="30">30 minutes</option>
+                            <option value="45" selected>45 minutes</option>
+                            <option value="60">60 minutes</option>
+                        </select>
+                    </div>
+                    <div class="full">
+                        <label class="form-label" for="ap-reason">Reason</label>
+                        <textarea id="ap-reason" name="Reason" class="form-control" rows="3" maxlength="500"
+                                  placeholder="What would you like to discuss?"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="app-dialog-foot">
+                <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Send request</button>
+            </div>
+        </form>
+    </dialog>
+}
+
+@section Scripts {
+    <partial name="_FormScripts" />
+    <script src="~/js/dialogs.js"></script>
+    <script src="~/js/appointments.js"></script>
+}

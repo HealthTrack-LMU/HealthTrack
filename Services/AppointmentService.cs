@@ -1,0 +1,315 @@
+using HealthTrack.Data;
+using HealthTrack.Models;
+using HealthTrack.ViewModels;
+using Microsoft.EntityFrameworkCore;
+
+namespace HealthTrack.Services;
+
+// Result of a request: the saved appointment, or an error message to show on the form.
+public sealed record RequestResult(Appointment? Appointment, string? Error)
+{
+    public bool Succeeded => Appointment is not null;
+}
+
+// What happened when someone acted on an appointment.
+public enum TransitionOutcome
+{
+    Done,           // the change was saved
+    Forbidden,      // not this user's appointment (or it does not exist)
+    InvalidChange,  // the status rules do not allow it (or it could not be saved)
+    Conflict        // it would overlap another Approved appointment
+}
+
+public sealed record TransitionResult(TransitionOutcome Outcome, string? Message = null)
+{
+    public bool Succeeded => Outcome == TransitionOutcome.Done;
+}
+
+// Appointment rules: requesting, the overlap test and the status changes (BR-04, BR-05).
+public class AppointmentService(
+    ApplicationDbContext context,
+    IEncryptionService encryption,
+    NotificationService notifications,
+    IAuditService audit)
+{
+    // A Client must cancel at least this long before the start (REQ-FUNC-6.5).
+    public static readonly TimeSpan MinimumCancelNotice = TimeSpan.FromHours(2);
+
+    // A Client requests an appointment (REQ-FUNC-6.1, 6.2). It is saved as Pending and the provider is notified.
+    public async Task<RequestResult> RequestAsync(string clientId, AppointmentRequestViewModel request)
+    {
+        // The provider must be an active Trainer, so a made-up id in the form is refused.
+        if (!await IsActiveTrainerAsync(request.ProviderId))
+            return new RequestResult(null, "Please choose a valid provider.");
+
+        // The form time is local time, the database keeps UTC.
+        var localStart = DateTime.SpecifyKind(request.Date!.Value.ToDateTime(request.Time!.Value), DateTimeKind.Local);
+        var startUtc = localStart.ToUniversalTime();
+
+        var appointment = new Appointment
+        {
+            ClientId = clientId,
+            ProviderId = request.ProviderId,
+            StartUtc = startUtc,
+            EndUtc = startUtc.AddMinutes(request.DurationMinutes),
+            ReasonEnc = encryption.Encrypt(request.Reason.Trim())!,   // the reason is stored encrypted
+            Status = AppointmentStatus.Pending
+        };
+        context.Appointments.Add(appointment);
+        await context.SaveChangesAsync();
+
+        // Tell the provider about the new request.
+        var clientName = await NameOfAsync(clientId, "A client");
+        await notifications.AddAsync(request.ProviderId, NotificationType.Alert,
+            $"{clientName} requested an appointment on {localStart:dd MMM yyyy} at {localStart:HH:mm}.");
+
+        return new RequestResult(appointment, null);
+    }
+
+    // The allowed status changes (BR-05). Every other change is refused.
+    //   Pending  to Approved, Rejected or Cancelled
+    //   Approved to Completed or Cancelled
+    public static bool CanChange(AppointmentStatus from, AppointmentStatus to) => (from, to) switch
+    {
+        (AppointmentStatus.Pending, AppointmentStatus.Approved) => true,
+        (AppointmentStatus.Pending, AppointmentStatus.Rejected) => true,
+        (AppointmentStatus.Pending, AppointmentStatus.Cancelled) => true,
+        (AppointmentStatus.Approved, AppointmentStatus.Completed) => true,
+        (AppointmentStatus.Approved, AppointmentStatus.Cancelled) => true,
+        _ => false
+    };
+
+    // Approve a Pending request, unless it overlaps another Approved appointment of the same provider (BR-04).
+    public async Task<TransitionResult> ApproveAsync(int appointmentId, string providerId)
+    {
+        var appointment = await FindOwnedAsync(appointmentId, providerId);
+        if (appointment is null) return Forbidden();
+        if (!CanChange(appointment.Status, AppointmentStatus.Approved))
+            return NotAllowed(appointment.Status, AppointmentStatus.Approved);
+
+        // The message names the time slot that blocks it.
+        var conflict = await FindConflictAsync(appointment.ProviderId, appointment.StartUtc, appointment.EndUtc, appointment.Id);
+        if (conflict is not null)
+            return new TransitionResult(TransitionOutcome.Conflict, ConflictMessage(conflict));
+
+        var message = await ClientMessageAsync(appointment, StatusWord(AppointmentStatus.Approved));
+        appointment.Status = AppointmentStatus.Approved;
+        return await CommitAsync(providerId, "AppointmentApproved", appointment.Id, appointment.ClientId, message);
+    }
+
+    public Task<TransitionResult> RejectAsync(int appointmentId, string providerId, string? note = null) =>
+        ChangeStatusAsync(appointmentId, providerId, AppointmentStatus.Rejected, "AppointmentRejected", note);
+
+    public Task<TransitionResult> CancelAsync(int appointmentId, string providerId, string? note = null) =>
+        ChangeStatusAsync(appointmentId, providerId, AppointmentStatus.Cancelled, "AppointmentCancelled", note);
+
+    public Task<TransitionResult> CompleteAsync(int appointmentId, string providerId) =>
+        ChangeStatusAsync(appointmentId, providerId, AppointmentStatus.Completed, "AppointmentCompleted", null);
+
+    // A Client cancels their own Pending or Approved appointment, at least 2 hours before it starts.
+    public async Task<TransitionResult> CancelAsClientAsync(int appointmentId, string clientId)
+    {
+        // Only the owner. A missing one and someone else's look the same.
+        var appointment = await context.Appointments
+            .FirstOrDefaultAsync(a => a.Id == appointmentId && a.ClientId == clientId);
+        if (appointment is null) return Forbidden();
+        if (!CanChange(appointment.Status, AppointmentStatus.Cancelled))
+            return NotAllowed(appointment.Status, AppointmentStatus.Cancelled);
+
+        // Less than 2 hours left (or already started) is refused.
+        if (appointment.StartUtc - DateTime.UtcNow < MinimumCancelNotice)
+            return new TransitionResult(TransitionOutcome.InvalidChange,
+                "An appointment can only be cancelled at least 2 hours before it starts.");
+
+        // The Client acted, so the provider is the one told.
+        var clientName = await NameOfAsync(clientId, "A client");
+        var local = ToLocal(appointment.StartUtc);
+        var message = $"{clientName} cancelled their appointment on {local:dd MMM yyyy} at {local:HH:mm}.";
+
+        appointment.Status = AppointmentStatus.Cancelled;
+        return await CommitAsync(clientId, "AppointmentCancelled", appointment.Id, appointment.ProviderId, message);
+    }
+
+    // The Client's own appointments, split into Upcoming and Past (REQ-FUNC-6.6).
+    // Upcoming = Pending or Approved and not finished yet, soonest first. Past = the rest, newest first.
+    public async Task<ClientAppointmentLists> GetClientAppointmentsAsync(string clientId)
+    {
+        var now = DateTime.UtcNow;
+
+        var saved = await context.Appointments.AsNoTracking()
+            .Where(a => a.ClientId == clientId)
+            .Select(a => new { a.Id, ProviderName = a.Provider.FullName, a.StartUtc, a.EndUtc, a.Status })
+            .ToListAsync();
+
+        // Build each row once, keeping the UTC times so the lists can be sorted.
+        var all = saved.Select(a => new
+        {
+            a.StartUtc,
+            a.EndUtc,
+            a.Status,
+            Row = new ClientAppointmentRow(
+                a.Id,
+                a.ProviderName,
+                DateTime.SpecifyKind(a.StartUtc, DateTimeKind.Utc).ToLocalTime(),
+                (int)(a.EndUtc - a.StartUtc).TotalMinutes,
+                a.Status,
+                CanCancelNow(a.Status, a.StartUtc, now))
+        }).ToList();
+
+        var upcoming = all.Where(a => IsUpcoming(a.Status, a.EndUtc, now))
+            .OrderBy(a => a.StartUtc).Select(a => a.Row).ToList();
+        var past = all.Where(a => !IsUpcoming(a.Status, a.EndUtc, now))
+            .OrderByDescending(a => a.StartUtc).Select(a => a.Row).ToList();
+
+        return new ClientAppointmentLists(upcoming, past);
+    }
+
+    // Change the date, time and note. The length stays the same. Only Pending or Approved can be updated.
+    public async Task<TransitionResult> UpdateAsync(
+        int appointmentId, string providerId, DateOnly date, TimeOnly time, string? note)
+    {
+        var appointment = await FindOwnedAsync(appointmentId, providerId);
+        if (appointment is null) return Forbidden();
+        if (appointment.Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved))
+            return new TransitionResult(TransitionOutcome.InvalidChange,
+                "Only pending or approved appointments can be updated.");
+
+        var localStart = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Local);
+        if (localStart <= DateTime.Now)
+            return new TransitionResult(TransitionOutcome.InvalidChange, "Choose a date and time in the future.");
+
+        var startUtc = localStart.ToUniversalTime();
+        var endUtc = startUtc + (appointment.EndUtc - appointment.StartUtc);
+
+        // An Approved appointment must not move onto another Approved one.
+        if (appointment.Status == AppointmentStatus.Approved)
+        {
+            var conflict = await FindConflictAsync(providerId, startUtc, endUtc, appointment.Id);
+            if (conflict is not null)
+                return new TransitionResult(TransitionOutcome.Conflict, ConflictMessage(conflict));
+        }
+
+        // Tell the Client the new date and time.
+        var providerName = await NameOfAsync(providerId, "your provider");
+        var message = $"Your appointment with {providerName} was moved to {localStart:dd MMM yyyy} at {localStart:HH:mm}.";
+
+        appointment.StartUtc = startUtc;
+        appointment.EndUtc = endUtc;
+        if (note is not null)
+            appointment.ProviderNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+
+        return await CommitAsync(providerId, "AppointmentUpdated", appointment.Id, appointment.ClientId, message);
+    }
+
+    // True if the provider already has an Approved appointment that overlaps start to end.
+    public async Task<bool> HasOverlapAsync(string providerId, DateTime startUtc, DateTime endUtc, int? excludeId = null) =>
+        await FindConflictAsync(providerId, startUtc, endUtc, excludeId) is not null;
+
+    // The Approved appointment that overlaps start to end, or null if there is none.
+    // Overlap rule (Appendix C.1): A.start < B.end and A.end > B.start, so back-to-back is allowed.
+    // excludeId skips one appointment, so an appointment never conflicts with itself.
+    public async Task<Appointment?> FindConflictAsync(
+        string providerId, DateTime startUtc, DateTime endUtc, int? excludeId = null)
+    {
+        // Refuse a bad range before touching the database.
+        if (startUtc >= endUtc)
+            throw new ArgumentException("End time must be after the start time.");
+
+        // One query. Only Approved ones block (Pending, Rejected, Cancelled, Completed are ignored).
+        return await context.Appointments.AsNoTracking().FirstOrDefaultAsync(a =>
+            a.ProviderId == providerId
+            && a.Status == AppointmentStatus.Approved
+            && (excludeId == null || a.Id != excludeId)
+            && a.StartUtc < endUtc
+            && a.EndUtc > startUtc);
+    }
+
+    // Shared by Reject, Cancel and Complete: check the rules, set the status, keep the provider's note.
+    private async Task<TransitionResult> ChangeStatusAsync(
+        int appointmentId, string providerId, AppointmentStatus to, string action, string? note)
+    {
+        var appointment = await FindOwnedAsync(appointmentId, providerId);
+        if (appointment is null) return Forbidden();
+        if (!CanChange(appointment.Status, to)) return NotAllowed(appointment.Status, to);
+
+        var message = await ClientMessageAsync(appointment, StatusWord(to));
+        appointment.Status = to;
+        if (!string.IsNullOrWhiteSpace(note)) appointment.ProviderNote = note.Trim();
+
+        return await CommitAsync(providerId, action, appointment.Id, appointment.ClientId, message);
+    }
+
+    // The appointment, only if it belongs to this provider. A missing one and someone else's look the same.
+    private Task<Appointment?> FindOwnedAsync(int appointmentId, string providerId) =>
+        context.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId && a.ProviderId == providerId);
+
+    // Saves the change, the notification and the audit entry in ONE transaction (REQ-FUNC-8.2).
+    // userId is whoever made the change. notifyUserId is the other party, who gets the message.
+    // If the notification or the audit write fails, the change is undone and the user is told.
+    private async Task<TransitionResult> CommitAsync(
+        string userId, string action, int appointmentId, string notifyUserId, string message)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await context.SaveChangesAsync();
+
+        // AddAsync saves by itself and returns false (instead of throwing) when it cannot.
+        // Leaving here without Commit rolls the whole transaction back.
+        if (!await notifications.AddAsync(notifyUserId, NotificationType.Alert, message))
+            return new TransitionResult(TransitionOutcome.InvalidChange,
+                "The change could not be saved. Please try again.");
+
+        await audit.LogAsync(userId, action, $"Appointment {appointmentId}");
+        await transaction.CommitAsync();
+        return Done();
+    }
+
+    // What the Client is told when the provider acts. The reason is never put in the message (it is private).
+    private async Task<string> ClientMessageAsync(Appointment appointment, string what)
+    {
+        var providerName = await NameOfAsync(appointment.ProviderId, "your provider");
+        var local = ToLocal(appointment.StartUtc);
+        return $"Your appointment with {providerName} on {local:dd MMM yyyy} at {local:HH:mm} was {what}.";
+    }
+
+    // The word used in the message: approved, rejected, cancelled or completed.
+    private static string StatusWord(AppointmentStatus status) => status.ToString().ToLowerInvariant();
+
+    // Upcoming = Pending or Approved and not finished yet.
+    private static bool IsUpcoming(AppointmentStatus status, DateTime endUtc, DateTime now) =>
+        status is (AppointmentStatus.Pending or AppointmentStatus.Approved) && endUtc > now;
+
+    // The Cancel button shows only if the status allows it and at least 2 hours are left (REQ-FUNC-6.5).
+    private static bool CanCancelNow(AppointmentStatus status, DateTime startUtc, DateTime now) =>
+        CanChange(status, AppointmentStatus.Cancelled) && startUtc - now >= MinimumCancelNotice;
+
+    // The database keeps UTC, people read local time.
+    private static DateTime ToLocal(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+
+    // A user's full name, or the fallback if it is missing.
+    private async Task<string> NameOfAsync(string userId, string fallback) =>
+        await context.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync() ?? fallback;
+
+    private static TransitionResult Done() => new(TransitionOutcome.Done);
+
+    private static TransitionResult Forbidden() => new(TransitionOutcome.Forbidden);
+
+    private static TransitionResult NotAllowed(AppointmentStatus from, AppointmentStatus to) =>
+        new(TransitionOutcome.InvalidChange, $"A {from} appointment cannot be changed to {to}.");
+
+    // The blocking slot, in local time, for the message shown to the provider.
+    private static string ConflictMessage(Appointment other)
+    {
+        var start = ToLocal(other.StartUtc);
+        var end = ToLocal(other.EndUtc);
+        return $"Time conflict: you already have an approved appointment on {start:dd MMM yyyy} from {start:HH:mm} to {end:HH:mm}.";
+    }
+
+    // True when the id belongs to an active user in the Trainer role.
+    private Task<bool> IsActiveTrainerAsync(string userId) =>
+        (from ur in context.UserRoles
+         join r in context.Roles on ur.RoleId equals r.Id
+         join u in context.Users on ur.UserId equals u.Id
+         where ur.UserId == userId && r.Name == AppRoles.Trainer && u.IsActive
+         select ur.UserId).AnyAsync();
+}
