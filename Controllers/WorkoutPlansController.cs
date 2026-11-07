@@ -13,7 +13,7 @@ namespace HealthTrack.Controllers;
 // Trainers create, edit and archive plans for their assigned clients (BR-03).
 // Clients can only view the plans written for them. Administrators have no access (BR-08).
 [Authorize(Roles = AppRoles.Trainer + "," + AppRoles.Client)]
-public class WorkoutPlansController(ApplicationDbContext context, IAccessScopeService scope, IAuditService audit) : Controller
+public class WorkoutPlansController(ApplicationDbContext context, IAccessScopeService scope, IAuditService audit, NotificationService notifications) : Controller
 {
     // List of plans. ScopeToCurrentUser keeps only the rows this user may see:
     // a client sees own plans, a trainer sees plans of assigned clients.
@@ -77,17 +77,12 @@ public class WorkoutPlansController(ApplicationDbContext context, IAccessScopeSe
         Apply(plan, vm);
         context.WorkoutPlans.Add(plan);
 
-        // One SaveChanges saves the plan and all its items together (one transaction).
-        if (!await TrySaveAsync())
+        // Plan, alert and audit row are saved in ONE transaction: if any step fails, nothing is kept.
+        if (!await SaveWithAlertAsync(plan, $"A new workout plan was assigned to you: {plan.Title}.", "WorkoutPlanCreated"))
         {
             await FillClientsAsync(vm);
             return View("Form", vm);
         }
-
-        // Tell the client about the new plan and write an audit log entry.
-        AlertQueue.Add(context, plan.ClientId, $"A new workout plan was assigned to you: {plan.Title}.", "WorkoutPlan", plan.Id);
-        await context.SaveChangesAsync();
-        await audit.LogAsync(scope.UserId, "WorkoutPlanCreated", $"Plan {plan.Id}");
 
         TempData["StatusMessage"] = "Workout plan created.";
         return RedirectToAction(nameof(Details), new { id = plan.Id });
@@ -148,15 +143,12 @@ public class WorkoutPlansController(ApplicationDbContext context, IAccessScopeSe
         plan.Items.Clear();
         Apply(plan, vm);
 
-        if (!await TrySaveAsync())
+        // Plan, alert and audit row are saved in ONE transaction: if any step fails, nothing is kept.
+        if (!await SaveWithAlertAsync(plan, $"Your workout plan was updated: {plan.Title}.", "WorkoutPlanEdited"))
         {
             await FillClientsAsync(vm);
             return View("Form", vm);
         }
-
-        AlertQueue.Add(context, plan.ClientId, $"Your workout plan was updated: {plan.Title}.", "WorkoutPlan", plan.Id);
-        await context.SaveChangesAsync();
-        await audit.LogAsync(me, "WorkoutPlanEdited", $"Plan {plan.Id}");
 
         TempData["StatusMessage"] = "Workout plan updated.";
         return RedirectToAction(nameof(Details), new { id });
@@ -205,6 +197,30 @@ public class WorkoutPlansController(ApplicationDbContext context, IAccessScopeSe
                 Notes = string.IsNullOrWhiteSpace(i.Notes) ? null : i.Notes.Trim()
             });
         }
+    }
+
+    // Saves the plan, its alert to the client and the audit row in ONE transaction (REQ-NF-RELY-5.4).
+    // False = nothing was kept and the form should be shown again with a friendly error.
+    private async Task<bool> SaveWithAlertAsync(WorkoutPlan plan, string message, string action)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync();
+
+        if (!await TrySaveAsync())
+        {
+            return false;
+        }
+
+        // AddAsync returns Failed (instead of throwing) when the alert cannot be saved; leaving without Commit rolls back.
+        if (await notifications.AddAsync(plan.ClientId, NotificationType.Alert, message,
+                relatedType: "WorkoutPlan", relatedId: plan.Id) == AddResult.Failed)
+        {
+            ModelState.AddModelError(string.Empty, "The plan could not be saved. Please try again.");
+            return false;
+        }
+
+        await audit.LogAsync(scope.UserId, action, $"Plan {plan.Id}");
+        await transaction.CommitAsync();
+        return true;
     }
 
     // Save, and show a friendly error instead of crashing if the database refuses.
