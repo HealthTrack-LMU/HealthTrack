@@ -1,12 +1,18 @@
 using System.ComponentModel.DataAnnotations;
 using HealthTrack.Models;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace HealthTrack.ViewModels;
 
 // One exercise row inside the workout plan form.
-public class WorkoutPlanItemViewModel
+public class WorkoutPlanItemViewModel : IValidatableObject
 {
+    // Id of the saved item when editing; empty for a new row. PlanService matches it against this plan's own items only.
+    public int? Id { get; set; }
+
+    // Rejects numbers that are not a day (for example 99).
+    [EnumDataType(typeof(DayOfWeek), ErrorMessage = "Choose a valid day.")]
     public DayOfWeek DayOfWeek { get; set; } = DayOfWeek.Monday;
 
     [Required(ErrorMessage = "Exercise name is required."), StringLength(100)]
@@ -17,13 +23,22 @@ public class WorkoutPlanItemViewModel
     [Range(1, 1000, ErrorMessage = "Reps must be 1 to 1000.")] public int? Reps { get; set; }
     [Range(1, 600, ErrorMessage = "Duration must be 1 to 600 minutes.")] public int? DurationMinutes { get; set; }
     [StringLength(500)] public string? Notes { get; set; }
+
+    // An exercise needs reps or a duration (Sets stays optional).
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Reps is null && DurationMinutes is null)
+        {
+            yield return new ValidationResult("Enter reps or a duration for this exercise.");
+        }
+    }
 }
 
 // The whole workout plan form: a header plus a list of exercise rows.
 // The view model is used instead of the database model, so the form only sends the fields we allow.
 public class WorkoutPlanViewModel : IValidatableObject
 {
-    public int? Id { get; set; }   // empty when creating, set when editing
+    [BindNever] public int? Id { get; set; }   // empty when creating; comes from the route when editing, never from the form
 
     [Required(ErrorMessage = "Choose a client.")] public string ClientId { get; set; } = string.Empty;
     [Required, StringLength(100)] public string Title { get; set; } = string.Empty;   // max 100 characters
@@ -55,6 +70,11 @@ public class WorkoutPlanViewModel : IValidatableObject
 // One meal row inside a diet plan (breakfast, lunch, ...).
 public class DietPlanItemViewModel
 {
+    // Id of the saved item when editing; empty for a new row. PlanService matches it against this plan's own items only.
+    public int? Id { get; set; }
+
+    // Rejects numbers that are not a meal type (for example 99).
+    [EnumDataType(typeof(MealType), ErrorMessage = "Choose a valid meal type.")]
     public MealType MealType { get; set; }
 
     [Required(ErrorMessage = "Description is required."), StringLength(300)]
@@ -72,7 +92,7 @@ public class DietPlanItemViewModel
 // The whole diet plan form: plan details plus a list of meals.
 public class DietPlanViewModel : IValidatableObject
 {
-    public int? Id { get; set; }
+    [BindNever] public int? Id { get; set; }
 
     [Required(ErrorMessage = "Choose a client.")] public string ClientId { get; set; } = string.Empty;
     [Required, StringLength(100)] public string Title { get; set; } = string.Empty;
