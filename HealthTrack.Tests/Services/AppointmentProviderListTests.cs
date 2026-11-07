@@ -99,18 +99,40 @@ public sealed class AppointmentProviderListTests
     // ---- Agenda ----
 
     [TestMethod]
-    public async Task GivenApprovedAppointments_WhenProviderListed_ThenAgendaHasOnlyUnendedOnesSoonestFirst()
+    public async Task GivenApprovedAppointments_WhenProviderListed_ThenAgendaKeepsEndedOnesAndIsSoonestFirst()
     {
+        // D3: an Approved appointment that has ended stays until the provider marks it Completed.
         using var a = await Arrangement.CreateAsync();
         var later = await a.AddAsync(AppointmentStatus.Approved, 3 * Day);
-        var inProgress = await a.AddAsync(AppointmentStatus.Approved, -10);   // has not ended yet
-        await a.AddAsync(AppointmentStatus.Approved, -2 * Day);               // ended
+        var inProgress = await a.AddAsync(AppointmentStatus.Approved, -10);
+        var ended = await a.AddAsync(AppointmentStatus.Approved, -2 * Day);
         var sooner = await a.AddAsync(AppointmentStatus.Approved, Day);
+        await a.AddAsync(AppointmentStatus.Completed, -3 * Day);
+        await a.AddAsync(AppointmentStatus.Rejected, -3 * Day);
+        await a.AddAsync(AppointmentStatus.Cancelled, -3 * Day);
 
         var lists = await a.Service.GetProviderListsAsync(a.ProviderId);
 
-        CollectionAssert.AreEqual(new[] { inProgress, sooner, later }, Ids(lists.Agenda));
+        CollectionAssert.AreEqual(new[] { ended, inProgress, sooner, later }, Ids(lists.Agenda));
         Assert.IsEmpty(lists.Pending);
+    }
+
+    // CanComplete: only an Approved appointment that has started.
+    [TestMethod]
+    public async Task GivenAppointments_WhenProviderListed_ThenCanCompleteIsTrueOnlyForStartedApproved()
+    {
+        using var a = await Arrangement.CreateAsync();
+        var started = await a.AddAsync(AppointmentStatus.Approved, -10);
+        var ended = await a.AddAsync(AppointmentStatus.Approved, -2 * Day);
+        var future = await a.AddAsync(AppointmentStatus.Approved, Day);
+        var pending = await a.AddAsync(AppointmentStatus.Pending, Day);
+
+        var lists = await a.Service.GetProviderListsAsync(a.ProviderId);
+
+        Assert.IsTrue(lists.Agenda.Single(r => r.Id == started).CanComplete);
+        Assert.IsTrue(lists.Agenda.Single(r => r.Id == ended).CanComplete);
+        Assert.IsFalse(lists.Agenda.Single(r => r.Id == future).CanComplete);
+        Assert.IsFalse(lists.Pending.Single(r => r.Id == pending).CanComplete);
     }
 
     // ---- Other statuses and other providers ----
