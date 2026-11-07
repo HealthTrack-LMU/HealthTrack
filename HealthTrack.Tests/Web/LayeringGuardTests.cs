@@ -18,4 +18,21 @@ public class LayeringGuardTests
 
         Assert.IsEmpty(offenders, $"Controllers must not use IEncryptionService: {string.Join(", ", offenders)}");
     }
+
+    // REQ-NF-RELY-5.2: the plan and log controllers hold no queries; they call PlanService or LogService.
+    [TestMethod]
+    public void PlanAndLogControllers_DoNotTakeDbContextOrEncryption()
+    {
+        string[] names = ["WorkoutPlansController", "DietPlansController", "WorkoutLogsController", "MealLogsController", "MeasurementsController"];
+        var controllers = typeof(Program).Assembly.GetTypes().Where(t => names.Contains(t.Name)).ToList();
+        Assert.HasCount(names.Length, controllers);
+
+        var offenders = controllers
+            .SelectMany(t => t.GetConstructors().SelectMany(c => c.GetParameters())
+                .Where(p => p.ParameterType == typeof(HealthTrack.Data.ApplicationDbContext) || p.ParameterType == typeof(IEncryptionService))
+                .Select(p => $"{t.Name} takes {p.ParameterType.Name}"))
+            .ToList();
+
+        Assert.IsEmpty(offenders, string.Join("; ", offenders));
+    }
 }
