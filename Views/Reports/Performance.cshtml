@@ -1,0 +1,47 @@
+@model PerformanceReportViewModel
+@{
+    ViewData["Title"] = "Client performance";
+    ViewData["ReportTab"] = "Performance";
+}
+
+<partial name="_PageStyles" />
+
+<div class="page-head">
+    <div>
+        <h2>Client performance</h2>
+        <p class="muted">Adherence, weight change and activity of your assigned clients for the period.</p>
+    </div>
+</div>
+
+<partial name="_ReportNav" model="Model.Period" />
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Model.Error</div>
+}
+else if (Model.Rows.Count == 0)
+{
+    <p class="muted">No clients are assigned to you yet.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Client</th><th>Adherence</th><th>Weight change</th><th>Workouts</th><th>Calories burned</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td>@row.ClientName @if (!row.IsActive) { <span class="pill pill-muted">Deactivated</span> }</td>
+                    <td>@row.AdherenceDisplay</td>
+                    <td>@row.WeightChangeDisplay</td>
+                    <td>@row.WorkoutsCount</td>
+                    <td>@row.CaloriesBurned.ToString("N0")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
