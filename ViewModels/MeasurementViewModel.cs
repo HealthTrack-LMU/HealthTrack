@@ -1,11 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace HealthTrack.ViewModels;
 
 // Form model for adding and editing a health measurement (REQ-FUNC-5.6, BR-07).
 public class MeasurementViewModel : IValidatableObject
 {
-    public int Id { get; set; }
+    [BindNever] public int Id { get; set; }   // comes from the route, never from the form
 
     // Date cannot be in the future. Defaults to today.
     [Required(ErrorMessage = "Please choose the measurement date.")]
