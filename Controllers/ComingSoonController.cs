@@ -14,9 +14,6 @@ public class ComingSoonController : Controller
     [HttpGet("/Trainer/Client/{id}"), Authorize(Roles = AppRoles.Trainer)]
     public IActionResult TrainerClient(string id) => Soon("Client detail", "clients");
 
-    [HttpGet("/Notifications"), Authorize]
-    public IActionResult Notifications() => Soon("Notifications", "bell");
-
     [HttpGet("/Admin/Users"), Authorize(Roles = AppRoles.Administrator)]
     public IActionResult AdminUsers() => Soon("Users", "clients");
 
