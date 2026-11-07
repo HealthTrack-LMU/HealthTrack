@@ -102,6 +102,8 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<AppointmentService>();
+builder.Services.AddScoped<PlanService>();
+builder.Services.AddScoped<LogService>();
 builder.Services.AddScoped<ProgressService>();
 builder.Services.AddScoped<ReportService>();
 
