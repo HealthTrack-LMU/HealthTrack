@@ -10,7 +10,8 @@ public record ClientAppointmentRow(
     DateTime StartLocal,
     int DurationMinutes,
     AppointmentStatus Status,
-    bool CanCancel);
+    bool CanCancel,
+    string? ProviderNote);
 
 // The Client's two lists: Upcoming (soonest first) and Past (newest first).
 public record ClientAppointmentLists(
