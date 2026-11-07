@@ -6,6 +6,7 @@
 
     // Day drop-down: the text is the day name, the value is the DayOfWeek name (Monday...).
     var dayItems = PlanLists.DayNames.Select((d, i) => new SelectListItem(d, ((DayOfWeek)i).ToString())).ToList();
+    ViewData["DayItems"] = dayItems;   // read by the _ExerciseRow partial
 }
 
 @* Loads the page styles (plans-logs.css) *@
@@ -67,45 +68,7 @@
     <div id="rows" data-rows>
         @for (var i = 0; i < Model.Items.Count; i++)
         {
-            <div class="item-row">
-                @* Row-level message, for example "Enter reps or a duration for this exercise." *@
-                <span asp-validation-for="Items[i]" class="text-danger d-block"></span>
-                <div class="row g-2">
-                    <div class="col-md-2">
-                        <label class="form-label small">Day</label>
-                        @if (Model.Items[i].Id.HasValue) { <input type="hidden" asp-for="Items[i].Id" /> }
-                        <select asp-for="Items[i].DayOfWeek" asp-items="dayItems" class="form-select"></select>
-                        <span asp-validation-for="Items[i].DayOfWeek" class="text-danger"></span>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small">Exercise</label>
-                        <input asp-for="Items[i].ExerciseName" class="form-control" maxlength="100" />
-                        <span asp-validation-for="Items[i].ExerciseName" class="text-danger"></span>
-                    </div>
-                    <div class="col-4 col-md-1">
-                        <label class="form-label small">Sets</label>
-                        <input asp-for="Items[i].Sets" class="form-control" type="number" min="1" max="100" />
-                        <span asp-validation-for="Items[i].Sets" class="text-danger"></span>
-                    </div>
-                    <div class="col-4 col-md-1">
-                        <label class="form-label small">Reps</label>
-                        <input asp-for="Items[i].Reps" class="form-control" type="number" min="1" max="1000" />
-                        <span asp-validation-for="Items[i].Reps" class="text-danger"></span>
-                    </div>
-                    <div class="col-4 col-md-2">
-                        <label class="form-label small">Minutes</label>
-                        <input asp-for="Items[i].DurationMinutes" class="form-control" type="number" min="1" max="600" />
-                        <span asp-validation-for="Items[i].DurationMinutes" class="text-danger"></span>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small">Notes</label>
-                        <input asp-for="Items[i].Notes" class="form-control" maxlength="500" />
-                    </div>
-                    <div class="col-md-1 d-flex align-items-end">
-                        <button type="button" class="btn btn-secondary btn-sm" data-remove-row aria-label="Remove exercise">Remove</button>
-                    </div>
-                </div>
-            </div>
+            <partial name="_ExerciseRow" for="Items[i]" />
         }
     </div>
 
@@ -120,24 +83,7 @@
 
 @* Hidden template for a new empty row (used by the Add exercise button). *@
 <template id="rowTemplate">
-    <div class="item-row">
-        <div class="row g-2">
-            <div class="col-md-2">
-                <label class="form-label small">Day</label>
-                <select name="Items[0].DayOfWeek" class="form-select">
-                    @foreach (var d in dayItems) { <option value="@d.Value">@d.Text</option> }
-                </select>
-            </div>
-            <div class="col-md-3"><label class="form-label small">Exercise</label><input name="Items[0].ExerciseName" class="form-control" maxlength="100" /></div>
-            <div class="col-4 col-md-1"><label class="form-label small">Sets</label><input name="Items[0].Sets" class="form-control" type="number" min="1" max="100" /></div>
-            <div class="col-4 col-md-1"><label class="form-label small">Reps</label><input name="Items[0].Reps" class="form-control" type="number" min="1" max="1000" /></div>
-            <div class="col-4 col-md-2"><label class="form-label small">Minutes</label><input name="Items[0].DurationMinutes" class="form-control" type="number" min="1" max="600" /></div>
-            <div class="col-md-2"><label class="form-label small">Notes</label><input name="Items[0].Notes" class="form-control" maxlength="500" /></div>
-            <div class="col-md-1 d-flex align-items-end">
-                <button type="button" class="btn btn-secondary btn-sm" data-remove-row aria-label="Remove exercise">Remove</button>
-            </div>
-        </div>
-    </div>
+    @await Html.PartialAsync("_ExerciseRow", new WorkoutPlanItemViewModel(), new ViewDataDictionary(ViewData) { TemplateInfo = { HtmlFieldPrefix = "Items[0]" } })
 </template>
 
 @section Scripts {
