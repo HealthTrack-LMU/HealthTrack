@@ -18,6 +18,10 @@ function htReindexRows(container) {
             el.name = el.name.replace(/Items\[\d+\]/, 'Items[' + i + ']');
             if (el.id) { el.id = el.id.replace(/Items_\d+__/, 'Items_' + i + '__'); }
         });
+        // ASP.NET adds a hidden __Invariant input per number field whose value names the field; keep it in step.
+        row.querySelectorAll('input[name="__Invariant"]').forEach(function (el) {
+            el.value = el.value.replace(/Items\[\d+\]/, 'Items[' + i + ']');
+        });
         row.querySelectorAll('[data-valmsg-for]').forEach(function (el) {
             el.setAttribute('data-valmsg-for', el.getAttribute('data-valmsg-for').replace(/Items\[\d+\]/, 'Items[' + i + ']'));
         });
@@ -30,6 +34,16 @@ function htAddRow(containerId, templateId) {
     var template = document.getElementById(templateId);
     container.appendChild(template.content.firstElementChild.cloneNode(true));
     htReindexRows(container);
+    htReparseValidation(container);
+}
+
+// Rebuilds the browser-side validation of the form after rows were added, removed or renumbered,
+// so new rows are checked like the saved ones (the server still checks everything again).
+function htReparseValidation(container) {
+    var form = container.closest('form');
+    if (!form || !window.jQuery || !jQuery.validator || !jQuery.validator.unobtrusive) { return; }
+    jQuery(form).removeData('validator').removeData('unobtrusiveValidation');
+    jQuery.validator.unobtrusive.parse(form);
 }
 
 // "Remove" button: delete that row, but always keep at least one row.
@@ -40,10 +54,30 @@ document.addEventListener('click', function (e) {
     if (container.querySelectorAll('.item-row').length <= 1) { return; }
     button.closest('.item-row').remove();
     htReindexRows(container);
+    htReparseValidation(container);
 });
 
 // Renumber once more just before the form is sent, to be safe.
 document.addEventListener('submit', function (e) {
     var container = e.target.querySelector('[data-rows]');
     if (container) { htReindexRows(container); }
+});
+
+// 3) Workout plan rows: an exercise needs reps or a duration. The same message as the server
+// ("Enter reps or a duration for this exercise.") is shown in the row's own message span and the submit is stopped.
+// The server stays authoritative; this only saves a round trip.
+document.addEventListener('submit', function (e) {
+    var missing = false;
+    e.target.querySelectorAll('[data-rows] .item-row').forEach(function (row) {
+        var message = row.querySelector('[data-row-error]');
+        var reps = row.querySelector('[name$=".Reps"]');
+        var minutes = row.querySelector('[name$=".DurationMinutes"]');
+        if (!message || !reps || !minutes) { return; }   // not a workout row
+        var empty = reps.value.trim() === '' && minutes.value.trim() === '';
+        message.textContent = empty ? 'Enter reps or a duration for this exercise.' : '';
+        message.classList.toggle('field-validation-error', empty);
+        message.classList.toggle('field-validation-valid', !empty);
+        missing = missing || empty;
+    });
+    if (missing) { e.preventDefault(); }
 });
