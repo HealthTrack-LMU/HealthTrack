@@ -3,6 +3,10 @@
     // Id 0 means a new measurement, anything else means we are editing.
     var editing = Model.Id > 0;
     ViewData["Title"] = editing ? "Edit measurement" : "Add health measurement";
+    // The current filter and page, carried by Edit and Delete so the user comes back to the same list.
+    var fromText = (ViewData["From"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var toText = (ViewData["To"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var pageNo = ViewData["Page"] as int?;
 }
 
 <partial name="_PageStyles" />
@@ -14,7 +18,7 @@
             BMI is calculated for you from weight and height. Blood pressure and heart rate are optional and stored encrypted.
         </p>
 
-        <form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@(editing ? Model.Id : null)" method="post" novalidate>
+        <form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@(editing ? Model.Id : null)" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo" method="post" novalidate>
             <div asp-validation-summary="ModelOnly" class="text-danger"></div>
 
             <div class="row">
@@ -58,7 +62,7 @@
             </div>
 
             <button type="submit" class="btn btn-primary">Save measurement</button>
-            <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
+            <a class="btn btn-outline-secondary" asp-action="Index" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo">Cancel</a>
         </form>
     </div>
 </div>
