@@ -40,7 +40,7 @@ public sealed class AppointmentListTests
 
         // Saves an appointment that starts the given minutes from now (negative means in the past).
         public async Task<int> AddAsync(AppointmentStatus status, int minutesFromNow,
-            string? clientId = null, int durationMinutes = 45)
+            string? clientId = null, int durationMinutes = 45, string? note = null)
         {
             var encryption = _scope!.ServiceProvider.GetRequiredService<IEncryptionService>();
             var start = DateTime.UtcNow.AddMinutes(minutesFromNow);
@@ -48,7 +48,7 @@ public sealed class AppointmentListTests
             {
                 ClientId = clientId ?? ClientId, ProviderId = ProviderId,
                 StartUtc = start, EndUtc = start.AddMinutes(durationMinutes),
-                Status = status, ReasonEnc = encryption.Encrypt("Check-in")
+                Status = status, ReasonEnc = encryption.Encrypt("Check-in")!, ProviderNote = note
             };
             Db.Appointments.Add(appointment);
             await Db.SaveChangesAsync();
@@ -163,6 +163,26 @@ public sealed class AppointmentListTests
         Assert.AreEqual(30, row.DurationMinutes);
         Assert.AreEqual(AppointmentStatus.Approved, row.Status);
         Assert.IsFalse(string.IsNullOrWhiteSpace(row.ProviderName));
+    }
+
+    // ---- Provider note ----
+
+    // The Client sees the provider's note on Upcoming and Past rows (null when there is none).
+    [TestMethod]
+    public async Task GivenProviderNotes_WhenListed_ThenRowsCarryTheNoteOrNull()
+    {
+        using var s = await Setup.CreateAsync();
+        var upNoted = await s.AddAsync(AppointmentStatus.Approved, Day, note: "Bring water");
+        var upPlain = await s.AddAsync(AppointmentStatus.Pending, 2 * Day);
+        var pastNoted = await s.AddAsync(AppointmentStatus.Rejected, Day, note: "Fully booked");
+        var pastPlain = await s.AddAsync(AppointmentStatus.Completed, -Day);
+
+        var lists = await s.Service.GetClientAppointmentsAsync(s.ClientId);
+
+        Assert.AreEqual("Bring water", lists.Upcoming.Single(r => r.Id == upNoted).ProviderNote);
+        Assert.IsNull(lists.Upcoming.Single(r => r.Id == upPlain).ProviderNote);
+        Assert.AreEqual("Fully booked", lists.Past.Single(r => r.Id == pastNoted).ProviderNote);
+        Assert.IsNull(lists.Past.Single(r => r.Id == pastPlain).ProviderNote);
     }
 
     // ---- Cancel button ----
