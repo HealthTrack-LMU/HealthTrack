@@ -1,11 +1,9 @@
-using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.Services;
 using HealthTrack.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Controllers;
 
@@ -13,9 +11,7 @@ namespace HealthTrack.Controllers;
 // Trainers approve, reject, cancel and update them (REQ-FUNC-6.2 to 6.4).
 [Authorize(Roles = $"{AppRoles.Client},{AppRoles.Trainer}")]
 public class AppointmentsController(
-    ApplicationDbContext context,
     IAccessScopeService scope,
-    IEncryptionService encryption,
     AppointmentService appointments) : Controller
 {
     // The Appointments page. The Trainer sees pending requests and the agenda, the Client sees Upcoming and Past.
@@ -24,7 +20,9 @@ public class AppointmentsController(
     {
         if (scope.IsTrainer)
         {
-            await LoadProviderListsAsync();
+            var lists = await appointments.GetProviderListsAsync(scope.UserId!);
+            ViewBag.Pending = lists.Pending;
+            ViewBag.Agenda = lists.Agenda;
         }
         else
         {
@@ -123,45 +121,10 @@ public class AppointmentsController(
         return RedirectToAction(nameof(Index));
     }
 
-    // Pending requests, and approved appointments that have not ended yet (the agenda).
-    private async Task LoadProviderListsAsync()
-    {
-        var me = scope.UserId!;
-        var now = DateTime.UtcNow;
-
-        var pending = await context.Appointments.AsNoTracking()
-            .Where(a => a.ProviderId == me && a.Status == AppointmentStatus.Pending && a.EndUtc > now)
-            .OrderBy(a => a.StartUtc)
-            .Select(a => new { a.Id, a.Client.FullName, a.StartUtc, a.EndUtc, a.ReasonEnc, a.Status, a.ProviderNote })
-            .ToListAsync();
-
-        var agenda = await context.Appointments.AsNoTracking()
-            .Where(a => a.ProviderId == me && a.Status == AppointmentStatus.Approved && a.EndUtc > now)
-            .OrderBy(a => a.StartUtc)
-            .Select(a => new { a.Id, a.Client.FullName, a.StartUtc, a.EndUtc, a.ReasonEnc, a.Status, a.ProviderNote })
-            .ToListAsync();
-
-        ViewBag.Pending = pending.Select(ToRow).ToList();
-        ViewBag.Agenda = agenda.Select(ToRow).ToList();
-
-        AppointmentRow ToRow(dynamic a) => new(
-            a.Id, a.FullName, DateTime.SpecifyKind(a.StartUtc, DateTimeKind.Utc).ToLocalTime(),
-            (int)(a.EndUtc - a.StartUtc).TotalMinutes, encryption.Decrypt(a.ReasonEnc), a.Status, a.ProviderNote);
-    }
-
-    // Fills the provider dropdown: active Trainers (a healthcare professional is a Trainer with a specialty).
+    // Fills the provider dropdown with the active Trainers.
     private async Task LoadProvidersAsync()
     {
-        var trainers = await (
-            from ur in context.UserRoles
-            join r in context.Roles on ur.RoleId equals r.Id
-            join u in context.Users on ur.UserId equals u.Id
-            where r.Name == AppRoles.Trainer && u.IsActive
-            orderby u.FullName
-            select new { u.Id, u.FullName, u.Specialty }).AsNoTracking().ToListAsync();
-
-        ViewBag.Providers = trainers.Select(t => new SelectListItem(
-            string.IsNullOrWhiteSpace(t.Specialty) ? t.FullName : $"{t.FullName}, {t.Specialty}",
-            t.Id)).ToList();
+        var providers = await appointments.GetProvidersAsync();
+        ViewBag.Providers = providers.Select(p => new SelectListItem(p.DisplayName, p.Id)).ToList();
     }
 }
