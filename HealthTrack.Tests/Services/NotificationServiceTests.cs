@@ -16,6 +16,75 @@ public sealed class NotificationServiceTests
         new(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase("HealthTrack_NotificationTests_" + Guid.NewGuid()).Options);
 
+    // ---- GetPageAsync (REQ-FUNC-8.4, REQ-NF-PERF-1.2) ----
+
+    [TestMethod]
+    public async Task GivenTwentyFiveRows_WhenPaged_ThenPagesAreTenTenFiveNewestFirstAndOwnerOnly()
+    {
+        using var context = NewContext();
+        var service = new NotificationService(context);
+        var t0 = new DateTime(2026, 6, 1, 8, 0, 0, DateTimeKind.Utc);
+        for (var i = 0; i < 25; i++)
+        {
+            context.Notifications.Add(new Notification { UserId = Alice, Message = $"A{i:00}", CreatedAt = t0.AddMinutes(i) });
+        }
+        context.Notifications.Add(new Notification { UserId = Bob, Message = "B", CreatedAt = t0.AddDays(1) });
+        await context.SaveChangesAsync();
+
+        var first = await service.GetPageAsync(Alice, 1);
+        var second = await service.GetPageAsync(Alice, 2);
+        var third = await service.GetPageAsync(Alice, 3);
+
+        Assert.AreEqual(3, first.Pages);
+        Assert.HasCount(10, first.Items);
+        Assert.HasCount(10, second.Items);
+        Assert.HasCount(5, third.Items);
+        Assert.AreEqual("A24", first.Items[0].Message);
+        Assert.AreEqual("A00", third.Items[^1].Message);
+        Assert.IsFalse(first.Items.Concat(second.Items).Concat(third.Items).Any(r => r.Message == "B"));
+    }
+
+    [TestMethod]
+    public async Task GivenEqualTimestamps_WhenPaged_ThenTheHigherIdComesFirst()
+    {
+        using var context = NewContext();
+        var service = new NotificationService(context);
+        var at = new DateTime(2026, 6, 1, 8, 0, 0, DateTimeKind.Utc);
+        context.Notifications.AddRange(
+            new Notification { UserId = Alice, Message = "older id", CreatedAt = at },
+            new Notification { UserId = Alice, Message = "newer id", CreatedAt = at });
+        await context.SaveChangesAsync();
+
+        var page = await service.GetPageAsync(Alice, 1);
+
+        Assert.AreEqual("newer id", page.Items[0].Message);
+    }
+
+    [TestMethod]
+    [DataRow(0, 1)]
+    [DataRow(-3, 1)]
+    [DataRow(999, 3)]
+    public async Task GivenOutOfRangePage_WhenPaged_ThenItClampsToTheNearestValidPage(int requested, int expected)
+    {
+        using var context = NewContext();
+        var service = new NotificationService(context);
+        for (var i = 0; i < 25; i++) context.Notifications.Add(new Notification { UserId = Alice, Message = "m" });
+        await context.SaveChangesAsync();
+
+        Assert.AreEqual(expected, (await service.GetPageAsync(Alice, requested)).Page);
+    }
+
+    [TestMethod]
+    public async Task GivenNoRows_WhenPaged_ThenItIsPageOneOfOneWithNoItems()
+    {
+        using var context = NewContext();
+        var page = await new NotificationService(context).GetPageAsync(Alice, 5);
+
+        Assert.AreEqual(1, page.Page);
+        Assert.AreEqual(1, page.Pages);
+        Assert.IsEmpty(page.Items);
+    }
+
     // Acceptance: Given a reminder with key APPT-24-5 exists, When Add is called again, Then no second row is created.
     [TestMethod]
     public async Task GivenReminderWithKeyExists_WhenAddedAgainWithSameKey_ThenResultIsDuplicateAndOneRowRemains()
