@@ -12,7 +12,7 @@ namespace HealthTrack.Controllers;
 // Diet plans: a Trainer writes them for assigned clients, a Client only views their own.
 // Administrators are blocked because they must not see personal data (BR-08).
 [Authorize(Roles = AppRoles.Trainer + "," + AppRoles.Client)]
-public class DietPlansController(ApplicationDbContext context, IAccessScopeService scope, IAuditService audit) : Controller
+public class DietPlansController(ApplicationDbContext context, IAccessScopeService scope, IAuditService audit, NotificationService notifications) : Controller
 {
     // List of plans. The scope service shows trainers their clients' plans and clients their own.
     [HttpGet]
@@ -76,16 +76,12 @@ public class DietPlansController(ApplicationDbContext context, IAccessScopeServi
         Apply(plan, vm);
         context.DietPlans.Add(plan);
 
-        if (!await TrySaveAsync(vm))
+        // Plan, alert and audit row are saved in ONE transaction: if any step fails, nothing is kept.
+        if (!await SaveWithAlertAsync(plan, vm, $"A new diet plan was assigned to you: {plan.Title}.", "DietPlanCreated"))
         {
             await FillClientsAsync(vm);
             return View("Form", vm);
         }
-
-        // Tell the client, then write the audit record.
-        AlertQueue.Add(context, plan.ClientId, $"A new diet plan was assigned to you: {plan.Title}.", "DietPlan", plan.Id);
-        await context.SaveChangesAsync();
-        await audit.LogAsync(scope.UserId, "DietPlanCreated", $"Plan {plan.Id}");
 
         TempData["StatusMessage"] = "Diet plan created.";
         return RedirectToAction(nameof(Details), new { id = plan.Id });
@@ -146,15 +142,12 @@ public class DietPlansController(ApplicationDbContext context, IAccessScopeServi
         plan.Items.Clear();
         Apply(plan, vm);
 
-        if (!await TrySaveAsync(vm))
+        // Plan, alert and audit row are saved in ONE transaction: if any step fails, nothing is kept.
+        if (!await SaveWithAlertAsync(plan, vm, $"Your diet plan was updated: {plan.Title}.", "DietPlanEdited"))
         {
             await FillClientsAsync(vm);
             return View("Form", vm);
         }
-
-        AlertQueue.Add(context, plan.ClientId, $"Your diet plan was updated: {plan.Title}.", "DietPlan", plan.Id);
-        await context.SaveChangesAsync();
-        await audit.LogAsync(me, "DietPlanEdited", $"Plan {plan.Id}");
 
         TempData["StatusMessage"] = "Diet plan updated.";
         return RedirectToAction(nameof(Details), new { id });
@@ -203,6 +196,30 @@ public class DietPlansController(ApplicationDbContext context, IAccessScopeServi
                 FatG = i.FatG
             });
         }
+    }
+
+    // Saves the plan, its alert to the client and the audit row in ONE transaction (REQ-NF-RELY-5.4).
+    // False = nothing was kept and the form should be shown again with a friendly error.
+    private async Task<bool> SaveWithAlertAsync(DietPlan plan, DietPlanViewModel vm, string message, string action)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync();
+
+        if (!await TrySaveAsync(vm))
+        {
+            return false;
+        }
+
+        // AddAsync returns Failed (instead of throwing) when the alert cannot be saved; leaving without Commit rolls back.
+        if (await notifications.AddAsync(plan.ClientId, NotificationType.Alert, message,
+                relatedType: "DietPlan", relatedId: plan.Id) == AddResult.Failed)
+        {
+            ModelState.AddModelError(string.Empty, "The plan could not be saved. Please try again.");
+            return false;
+        }
+
+        await audit.LogAsync(scope.UserId, action, $"Plan {plan.Id}");
+        await transaction.CommitAsync();
+        return true;
     }
 
     // Save, and if the database refuses, show a friendly error instead of crashing.
