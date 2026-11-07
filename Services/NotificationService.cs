@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using HealthTrack.Data;
 using HealthTrack.Models;
+using HealthTrack.ViewModels;
 
 namespace HealthTrack.Services
 {
@@ -20,6 +21,9 @@ namespace HealthTrack.Services
         Duplicate,  // the same (UserId, ReminderKey) already exists
         Failed      // the save failed for another reason (logged)
     }
+
+    /// <summary>One page of a user's notifications: the rows, the (clamped) page number and the page count.</summary>
+    public sealed record NotificationPage(IReadOnlyList<NotificationRow> Items, int Page, int Pages);
 
     public class NotificationService
     {
@@ -230,6 +234,24 @@ namespace HealthTrack.Services
             {
                 // Never fail request if email dispatch fails
             }
+        }
+
+        // One page of the user's notifications, newest first, 10 per page. The page number is clamped to a valid page.
+        public async Task<NotificationPage> GetPageAsync(string userId, int page)
+        {
+            var query = _context.Notifications.AsNoTracking().Where(n => n.UserId == userId);
+
+            var total = await query.CountAsync();
+            var pages = Math.Max(1, (int)Math.Ceiling(total / (double)LogPaging.PageSize));
+            page = Math.Clamp(page, 1, pages);
+
+            var items = await query
+                .OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id)
+                .Skip((page - 1) * LogPaging.PageSize).Take(LogPaging.PageSize)
+                .Select(n => new NotificationRow(n.Id, n.Type, n.Message, n.IsRead, n.CreatedAt))
+                .ToListAsync();
+
+            return new NotificationPage(items, page, pages);
         }
 
         public async Task<int> UnreadCountAsync(string userId)
