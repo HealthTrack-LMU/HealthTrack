@@ -104,32 +104,107 @@ namespace HealthTrack.Services
             return AddResult.Created;
         }
 
+        // One reminder that is due now: what to store, before we know whether it already exists.
+        private sealed record DueReminder(
+            string Key, NotificationType Type, string Message, string RelatedType, int RelatedId, string? EmailSubject = null);
+
+        // Creates the reminders due for this user now (REQ-FUNC-8.1, Appendix C.4). Safe to call on every page load.
         public async Task GenerateDueRemindersAsync(string userId, DateTime nowUtc)
         {
-            var upcomingAppointments = await _context.Appointments
-                .Where(a => a.ClientId == userId && a.Status == AppointmentStatus.Approved)
-                .AsNoTracking()
+            // Only the three flags are read; a switched-off type creates nothing (REQ-FUNC-8.5).
+            var flags = await _context.Users.AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => new { u.WorkoutReminders, u.MealReminders, u.AppointmentReminders })
+                .FirstOrDefaultAsync();
+            if (flags is null || !(flags.WorkoutReminders || flags.MealReminders || flags.AppointmentReminders))
+            {
+                return;
+            }
+
+            // The user's own calendar day, from the injected clock's zone.
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, _time.LocalTimeZone));
+
+            var due = new List<DueReminder>();
+            if (flags.AppointmentReminders) due.AddRange(await DueAppointmentRemindersAsync(userId, nowUtc));
+            if (flags.WorkoutReminders) due.AddRange(await DueWorkoutRemindersAsync(userId, today));
+            if (flags.MealReminders) due.AddRange(await DueMealRemindersAsync(userId, today));
+            if (due.Count == 0)
+            {
+                return;
+            }
+
+            // One query finds the keys that already exist; only the missing ones are inserted.
+            var keys = due.Select(d => d.Key).ToList();
+            var existing = (await _context.Notifications.AsNoTracking()
+                .Where(n => n.UserId == userId && n.ReminderKey != null && keys.Contains(n.ReminderKey))
+                .Select(n => n.ReminderKey!)
+                .ToListAsync()).ToHashSet();
+
+            foreach (var reminder in due.Where(d => !existing.Contains(d.Key)))
+            {
+                // Duplicate is normal (another request won the race); Failed is logged by AddAsync and skipped.
+                await AddAsync(userId, reminder.Type, reminder.Message, reminder.Key, reminder.EmailSubject,
+                    reminder.RelatedType, reminder.RelatedId);
+            }
+        }
+
+        // Approved future appointments within 24 h where the user is Client or Provider: keys APPT-24 and APPT-1 (BR-10).
+        private async Task<List<DueReminder>> DueAppointmentRemindersAsync(string userId, DateTime nowUtc)
+        {
+            var horizon = nowUtc.AddHours(24);
+            var upcoming = await _context.Appointments.AsNoTracking()
+                .Where(a => (a.ClientId == userId || a.ProviderId == userId)
+                    && a.Status == AppointmentStatus.Approved && a.StartUtc > nowUtc && a.StartUtc <= horizon)
                 .Select(a => new { a.Id, a.StartUtc })   // never read the encrypted reason (runs on every page)
                 .ToListAsync();
 
-            foreach (var appt in upcomingAppointments)
+            var result = new List<DueReminder>();
+            foreach (var appt in upcoming)
             {
-                var appTime = appt.StartUtc; 
-                if (appTime > nowUtc)
+                var local = TimeZoneInfo.ConvertTimeFromUtc(
+                    DateTime.SpecifyKind(appt.StartUtc, DateTimeKind.Utc), _time.LocalTimeZone);
+                var when = $"{local:dd MMM yyyy} at {local:HH:mm}";
+
+                result.Add(new DueReminder($"APPT-24-{appt.Id}", NotificationType.AppointmentReminder,
+                    $"Reminder: appointment on {when}.", "Appointment", appt.Id, "Appointment Reminder"));
+
+                if (appt.StartUtc - nowUtc <= TimeSpan.FromHours(1))
                 {
-                    var timeUntil = appTime - nowUtc;
-
-                    if (timeUntil.TotalHours >= 23 && timeUntil.TotalHours <= 25)
-                    {
-                        await AddAsync(userId, NotificationType.AppointmentReminder, $"Reminder: You have an appointment in 24 hours ({appTime:g}).", $"APPT-24-{appt.Id}", "Appointment Reminder", "Appointment", appt.Id);
-                    }
-
-                    if (timeUntil.TotalMinutes >= 45 && timeUntil.TotalMinutes <= 75)
-                    {
-                        await AddAsync(userId, NotificationType.AppointmentReminder, $"Reminder: You have an appointment in 1 hour ({appTime:t}).", $"APPT-1-{appt.Id}", "Appointment Reminder", "Appointment", appt.Id);
-                    }
+                    result.Add(new DueReminder($"APPT-1-{appt.Id}", NotificationType.AppointmentReminder,
+                        $"Starting soon: appointment on {when}.", "Appointment", appt.Id, "Appointment Reminder"));
                 }
             }
+
+            return result;
+        }
+
+        // Items of the user's active workout plans that fall on today's weekday and are not logged yet today.
+        private async Task<List<DueReminder>> DueWorkoutRemindersAsync(string userId, DateOnly today)
+        {
+            var weekday = today.DayOfWeek;
+            var items = await _context.WorkoutPlanItems.AsNoTracking()
+                .Where(i => i.WorkoutPlan.ClientId == userId && i.WorkoutPlan.IsActive
+                    && i.WorkoutPlan.StartDate <= today && i.WorkoutPlan.EndDate >= today
+                    && i.DayOfWeek == weekday
+                    && !_context.WorkoutLogs.Any(l => l.ClientId == userId && l.WorkoutPlanItemId == i.Id && l.LogDate == today))
+                .Select(i => new { i.Id, i.ExerciseName, PlanTitle = i.WorkoutPlan.Title })
+                .ToListAsync();
+
+            return items.Select(i => new DueReminder($"WORKOUT-{i.Id}-{today:yyyy-MM-dd}", NotificationType.WorkoutReminder,
+                $"Today's workout: {i.ExerciseName} ({i.PlanTitle}).", "WorkoutPlanItem", i.Id)).ToList();
+        }
+
+        // Items of the user's active diet plans covering today (no time of day exists, so one reminder per item per day).
+        private async Task<List<DueReminder>> DueMealRemindersAsync(string userId, DateOnly today)
+        {
+            var items = await _context.DietPlanItems.AsNoTracking()
+                .Where(i => i.DietPlan.ClientId == userId && i.DietPlan.IsActive
+                    && i.DietPlan.StartDate <= today && i.DietPlan.EndDate >= today)
+                .Select(i => new { i.Id, i.MealType, i.Description })
+                .ToListAsync();
+
+            return items.Select(i => new DueReminder($"MEAL-{i.Id}-{today:yyyy-MM-dd}", NotificationType.MealReminder,
+                $"Today's meal: {i.MealType} - {i.Description}.", "DietPlanItem", i.Id)).ToList();
         }
 
         private async Task TrySendEmailAsync(string userId, string subject, string body)
