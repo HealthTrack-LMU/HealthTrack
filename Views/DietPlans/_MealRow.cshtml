@@ -1,0 +1,48 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model DietPlanItemViewModel
+@* One meal row of the diet plan form. The same markup renders the saved rows and the
+   "new row" <template>, so an added row gets the same client-side validation attributes. *@
+@{
+    var mealTypes = (List<SelectListItem>)ViewData["MealTypes"]!;
+}
+<div class="item-row border rounded p-2 mb-2 bg-white">
+    @if (Model.Id.HasValue)
+    {
+        <input type="hidden" asp-for="Id" />
+    }
+    <div class="row g-2">
+        <div class="col-md-2">
+            <label class="form-label small">Meal</label>
+            <select asp-for="MealType" asp-items="mealTypes" class="form-select"></select>
+            <span asp-validation-for="MealType" class="text-danger"></span>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">Description</label>
+            <input asp-for="Description" class="form-control" />
+            <span asp-validation-for="Description" class="text-danger"></span>
+        </div>
+        <div class="col-6 col-md-1">
+            <label class="form-label small">kcal</label>
+            <input asp-for="Calories" class="form-control" type="number" min="0" max="5000" />
+            <span asp-validation-for="Calories" class="text-danger"></span>
+        </div>
+        <div class="col-2 col-md-1">
+            <label class="form-label small">Protein</label>
+            <input asp-for="ProteinG" class="form-control" type="number" step="0.1" min="0" />
+            <span asp-validation-for="ProteinG" class="text-danger"></span>
+        </div>
+        <div class="col-2 col-md-1">
+            <label class="form-label small">Carbs</label>
+            <input asp-for="CarbsG" class="form-control" type="number" step="0.1" min="0" />
+            <span asp-validation-for="CarbsG" class="text-danger"></span>
+        </div>
+        <div class="col-2 col-md-1">
+            <label class="form-label small">Fat</label>
+            <input asp-for="FatG" class="form-control" type="number" step="0.1" min="0" />
+            <span asp-validation-for="FatG" class="text-danger"></span>
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="button" class="btn btn-outline-danger btn-sm" data-remove-row aria-label="Remove meal">Remove</button>
+        </div>
+    </div>
+</div>
