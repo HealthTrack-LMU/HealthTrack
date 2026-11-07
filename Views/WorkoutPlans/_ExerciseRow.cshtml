@@ -1,0 +1,50 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model WorkoutPlanItemViewModel
+@* One exercise row of the workout plan form. The same markup renders the saved rows and the
+   "new row" <template>, so an added row gets the same client-side validation attributes. *@
+@{
+    var dayItems = (List<SelectListItem>)ViewData["DayItems"]!;
+}
+<div class="item-row">
+    @if (Model.Id.HasValue)
+    {
+        <input type="hidden" asp-for="Id" />
+    }
+    @* Row-level message, for example "Enter reps or a duration for this exercise." *@
+    @Html.ValidationMessage("", new { @class = "text-danger d-block", data_row_error = "true" })
+    <div class="row g-2">
+        <div class="col-md-2">
+            <label class="form-label small">Day</label>
+            <select asp-for="DayOfWeek" asp-items="dayItems" class="form-select"></select>
+            <span asp-validation-for="DayOfWeek" class="text-danger"></span>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">Exercise</label>
+            <input asp-for="ExerciseName" class="form-control" maxlength="100" />
+            <span asp-validation-for="ExerciseName" class="text-danger"></span>
+        </div>
+        <div class="col-4 col-md-1">
+            <label class="form-label small">Sets</label>
+            <input asp-for="Sets" class="form-control" type="number" min="1" max="100" />
+            <span asp-validation-for="Sets" class="text-danger"></span>
+        </div>
+        <div class="col-4 col-md-1">
+            <label class="form-label small">Reps</label>
+            <input asp-for="Reps" class="form-control" type="number" min="1" max="1000" />
+            <span asp-validation-for="Reps" class="text-danger"></span>
+        </div>
+        <div class="col-4 col-md-2">
+            <label class="form-label small">Minutes</label>
+            <input asp-for="DurationMinutes" class="form-control" type="number" min="1" max="600" />
+            <span asp-validation-for="DurationMinutes" class="text-danger"></span>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small">Notes</label>
+            <input asp-for="Notes" class="form-control" maxlength="500" />
+            <span asp-validation-for="Notes" class="text-danger"></span>
+        </div>
+        <div class="col-md-1 d-flex align-items-end">
+            <button type="button" class="btn btn-secondary btn-sm" data-remove-row aria-label="Remove exercise">Remove</button>
+        </div>
+    </div>
+</div>
