@@ -142,7 +142,7 @@ public sealed class NotificationDatabaseTests
         for (var i = 0; i < 3; i++)
         {
             using var context = NewContext();
-            await new NotificationService(context, null, TimeProvider.System).GenerateDueRemindersAsync(userId, Now);
+            await new NotificationService(context, TimeProvider.System).GenerateDueRemindersAsync(userId, Now);
         }
 
         using var verify = NewContext();
@@ -160,8 +160,8 @@ public sealed class NotificationDatabaseTests
         using var contextB = NewContext();
 
         await Task.WhenAll(
-            Task.Run(() => new NotificationService(contextA, null, TimeProvider.System).GenerateDueRemindersAsync(userId, Now)),
-            Task.Run(() => new NotificationService(contextB, null, TimeProvider.System).GenerateDueRemindersAsync(userId, Now)));
+            Task.Run(() => new NotificationService(contextA, TimeProvider.System).GenerateDueRemindersAsync(userId, Now)),
+            Task.Run(() => new NotificationService(contextB, TimeProvider.System).GenerateDueRemindersAsync(userId, Now)));
 
         using var verify = NewContext();
         var keys = verify.Notifications.Where(n => n.UserId == userId).Select(n => n.ReminderKey).ToList();
