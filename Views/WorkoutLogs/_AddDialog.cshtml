@@ -1,0 +1,55 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model WorkoutLogViewModel
+@* Popup form for a new workout, built from the ViewModel so it carries the same client-side validation
+   as the full-page form. Posts to Create; the server checks the same rules. *@
+@{
+    var today = DateTime.Today.ToString("yyyy-MM-dd");
+}
+<dialog id="workout-dialog" class="app-dialog">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="app-dialog-head">
+            <h3>Log a workout</h3>
+            <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+        </div>
+        <div class="app-dialog-body">
+            <div class="app-dialog-grid">
+                <div>
+                    <label asp-for="LogDate" class="form-label">Date</label>
+                    <input asp-for="LogDate" type="date" class="form-control" max="@today" />
+                    <span asp-validation-for="LogDate" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="ExerciseName" class="form-label">Exercise name</label>
+                    <input asp-for="ExerciseName" class="form-control" placeholder="e.g. Upper body strength" />
+                    <span asp-validation-for="ExerciseName" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="DurationMinutes" class="form-label"></label>
+                    <input asp-for="DurationMinutes" type="number" class="form-control" min="1" max="600" />
+                    <span asp-validation-for="DurationMinutes" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="CaloriesBurned" class="form-label"></label>
+                    <input asp-for="CaloriesBurned" type="number" class="form-control" min="0" max="5000" />
+                    <span asp-validation-for="CaloriesBurned" class="text-danger"></span>
+                </div>
+                <div class="full">
+                    <label asp-for="WorkoutPlanItemId" class="form-label"></label>
+                    <select asp-for="WorkoutPlanItemId" asp-items="@((List<SelectListItem>)ViewData["PlanItems"]!)" class="form-control">
+                        <option value="">No plan item</option>
+                    </select>
+                    <span asp-validation-for="WorkoutPlanItemId" class="text-danger"></span>
+                </div>
+                <div class="full">
+                    <label asp-for="Notes" class="form-label"></label>
+                    <textarea asp-for="Notes" class="form-control" rows="3" placeholder="How did it feel?"></textarea>
+                    <span asp-validation-for="Notes" class="text-danger"></span>
+                </div>
+            </div>
+        </div>
+        <div class="app-dialog-foot">
+            <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+            <button type="submit" class="btn btn-primary">Save log</button>
+        </div>
+    </form>
+</dialog>
