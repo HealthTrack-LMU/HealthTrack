@@ -36,21 +36,23 @@ public class MeasurementsController(LogService logs) : Controller
         var result = await logs.CreateMeasurementAsync(model);
         if (!result.Succeeded) return ShowFormError(result, model);
 
-        TempData["Success"] = "Measurement saved.";
+        TempData["StatusMessage"] = "Measurement saved.";
         return RedirectToAction(nameof(Index));
     }
 
     // A measurement that is not mine (or does not exist) is forbidden.
     [HttpGet]
-    public async Task<IActionResult> Edit(int id)
+    public async Task<IActionResult> Edit(int id, DateOnly? from, DateOnly? to, int page = 1)
     {
+        KeepFilter(from, to, page);
         var model = await logs.GetMeasurementForEditAsync(id);
         return model is null ? Forbid() : View("Form", model);
     }
 
     [HttpPost]
-    public async Task<IActionResult> Edit(int id, MeasurementViewModel model)
+    public async Task<IActionResult> Edit(int id, MeasurementViewModel model, DateOnly? from, DateOnly? to, int page = 1)
     {
+        KeepFilter(from, to, page);
         if (await logs.GetMeasurementForEditAsync(id) is null) return Forbid();
 
         model.Id = id;
@@ -59,24 +61,45 @@ public class MeasurementsController(LogService logs) : Controller
         var result = await logs.UpdateMeasurementAsync(id, model);
         if (!result.Succeeded) return ShowFormError(result, model);
 
-        TempData["Success"] = "Measurement updated.";
-        return RedirectToAction(nameof(Index));
+        TempData["StatusMessage"] = "Measurement updated.";
+        return BackToList(from, to, page);
     }
 
     [HttpPost]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id, DateOnly? from, DateOnly? to, int page = 1)
     {
         var result = await logs.DeleteMeasurementAsync(id);
         if (result.Outcome == ServiceOutcome.Forbidden) return Forbid();
         if (!result.Succeeded)
         {
             TempData["ErrorMessage"] = result.Message;
-            return RedirectToAction(nameof(Index));
+            return BackToList(from, to, page);
         }
 
-        TempData["Success"] = "Measurement deleted.";
-        return RedirectToAction(nameof(Index));
+        TempData["StatusMessage"] = "Measurement deleted.";
+        return BackToList(from, to, page);
     }
+
+    // Remembers the list filter the user came from (dates and page numbers only, never a URL),
+    // so the form and the redirect can take them back to the same list. Bad values count as "no filter".
+    private void KeepFilter(DateOnly? from, DateOnly? to, int page)
+    {
+        ModelState.Remove(nameof(from));
+        ModelState.Remove(nameof(to));
+        ModelState.Remove(nameof(page));
+        ViewData["From"] = from;
+        ViewData["To"] = to;
+        ViewData["Page"] = page;
+    }
+
+    // Back to the list with the same filter and page.
+    private RedirectToActionResult BackToList(DateOnly? from, DateOnly? to, int page) =>
+        RedirectToAction(nameof(Index), new
+        {
+            from = from?.ToString("yyyy-MM-dd"),
+            to = to?.ToString("yyyy-MM-dd"),
+            page = page > 1 ? page : (int?)null
+        });
 
     // Maps a failed save to the response: Forbid, or the form again with the message and the user's input.
     private IActionResult ShowFormError(ServiceResult result, MeasurementViewModel model)
