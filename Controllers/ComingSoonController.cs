@@ -12,9 +12,6 @@ public class ComingSoonController : Controller
 {
 
 
-    [HttpGet("/Progress"), Authorize(Roles = AppRoles.Client)]
-    public IActionResult Progress() => Soon("Progress", "progress");
-
     [HttpGet("/Reports"), Authorize(Roles = $"{AppRoles.Trainer},{AppRoles.Administrator}")]
     public IActionResult Reports() => Soon("Reports", "reports");
 
