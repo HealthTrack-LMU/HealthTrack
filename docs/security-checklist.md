@@ -16,6 +16,17 @@
 - [ ] Pages are `no-store` globally. Do not add `[ResponseCache]` overrides that allow caching on authenticated pages.
 - [ ] Run the app with either launch profile (`https` or `http`); both serve HTTPS and redirect HTTP to HTTPS.
 
+## Component 5 (workout and diet management)
+
+- [x] Every plan and log query starts from `IAccessScopeService.ScopeToCurrentUser` or checks `CanAccessClientAsync` inside `PlanService` / `LogService`; the user id comes from the signed-in principal.
+- [x] A Trainer plans only for assigned, active Clients (`PlanService.CanPlanForAsync`), and may edit or archive only plans they wrote; archived plans cannot be edited.
+- [x] Notes, blood pressure and heart rate are encrypted and decrypted in `LogService` only; no controller of Component 5 takes `IEncryptionService` or `ApplicationDbContext` (`PlanAndLogControllers_DoNotTakeDbContextOrEncryption`).
+- [x] Plan and log forms bind ViewModels; the record `Id` is `[BindNever]` and comes from the route. `ClientId` on the plan ViewModels is the Trainer's client choice and is allow-listed in `SourceScanTests` with its justification.
+- [x] A posted plan item id is only matched against the items of the plan being edited, so another plan's item cannot be changed by posting its id.
+- [x] The Administrator has no access to plans or logs (`[Authorize(Roles = ...)]` leaves the role out).
+- [x] Missing and forbidden plans and logs give the same response (`Forbid()`).
+- [ ] Viewing a Client's plans does not call `IAuditService.Record`; `PlanService` writes audit rows for create, edit and archive only.
+
 ## Guard tests that must stay green
 
 `AuthorizationConventionTests`, `SourceScanTests`, `LayeringGuardTests`, `EncryptedColumnStorageTests`, `AuditRecordTests`, `ClientDataAccessTests`, `Stage4WebTests`.
