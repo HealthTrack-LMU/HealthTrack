@@ -1,0 +1,31 @@
+@model HealthTrack.ViewModels.ReportPeriod
+@* Report tabs (by role) and the date filter. The current tab is passed in ViewData["ReportTab"]. *@
+@{
+    var tab = ViewData["ReportTab"] as string ?? "";
+    var isTrainer = User.IsInRole(AppRoles.Trainer);
+    var isAdmin = User.IsInRole(AppRoles.Administrator);
+    var from = Model.From.ToString("yyyy-MM-dd");
+    var to = Model.To.ToString("yyyy-MM-dd");
+}
+
+<nav class="report-tabs" aria-label="Reports">
+    @if (isTrainer)
+    {
+        <a class="btn btn-sm @(tab == "Performance" ? "btn-primary" : "btn-secondary")" asp-action="Performance" asp-route-from="@from" asp-route-to="@to">Client performance</a>
+    }
+    <a class="btn btn-sm @(tab == "Routines" ? "btn-primary" : "btn-secondary")" asp-action="Routines" asp-route-from="@from" asp-route-to="@to">Popular routines</a>
+    @if (isAdmin)
+    {
+        <a class="btn btn-sm @(tab == "Engagement" ? "btn-primary" : "btn-secondary")" asp-action="Engagement" asp-route-from="@from" asp-route-to="@to">Engagement</a>
+    }
+</nav>
+
+<form method="get" asp-action="@tab" class="report-filter">
+    <label>From <input type="date" name="from" value="@from" /></label>
+    <label>To <input type="date" name="to" value="@to" /></label>
+    <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
+    @if (tab == "Performance")
+    {
+        <a class="btn btn-secondary btn-sm" asp-action="ExportCsv" asp-route-from="@from" asp-route-to="@to">Export CSV</a>
+    }
+</form>
