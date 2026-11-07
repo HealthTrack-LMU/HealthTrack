@@ -52,7 +52,7 @@ public class AppointmentsController(
             var result = await appointments.RequestAsync(scope.UserId!, model);
             if (result.Succeeded)
             {
-                TempData["Success"] = "Appointment requested, waiting for approval.";
+                TempData["StatusMessage"] = "Appointment requested, waiting for approval.";
                 return RedirectToAction(nameof(Index));
             }
             ModelState.AddModelError(nameof(model.ProviderId), result.Error!);
@@ -71,8 +71,14 @@ public class AppointmentsController(
 
     [HttpPost]
     [Authorize(Roles = AppRoles.Trainer)]
-    public async Task<IActionResult> Reject(int id) =>
-        Respond(await appointments.RejectAsync(id, scope.UserId!), "Request rejected.");
+    public async Task<IActionResult> Reject(int id, string? note) =>
+        Respond(await appointments.RejectAsync(id, scope.UserId!, note), "Request rejected.");
+
+    // Only after the appointment has started; the service refuses earlier (BR-05 and our D2 rule).
+    [HttpPost]
+    [Authorize(Roles = AppRoles.Trainer)]
+    public async Task<IActionResult> Complete(int id) =>
+        Respond(await appointments.CompleteAsync(id, scope.UserId!), "Appointment marked as completed.");
 
     // Moves an appointment to a new date and time, keeping its length. The note is optional.
     [HttpPost]
@@ -89,13 +95,13 @@ public class AppointmentsController(
     }
 
     // Cancel is used by both roles. A Client can cancel only their own appointment, at least 2 hours before
-    // the start. A Trainer can cancel appointments where they are the provider.
+    // the start (no note). A Trainer can cancel appointments where they are the provider, with an optional note.
     [HttpPost]
-    public async Task<IActionResult> Cancel(int id)
+    public async Task<IActionResult> Cancel(int id, string? note)
     {
         var result = scope.IsClient
             ? await appointments.CancelAsClientAsync(id, scope.UserId!)
-            : await appointments.CancelAsync(id, scope.UserId!);
+            : await appointments.CancelAsync(id, scope.UserId!, note);
 
         return Respond(result, "Appointment cancelled.");
     }
@@ -109,7 +115,7 @@ public class AppointmentsController(
             case TransitionOutcome.Forbidden:
                 return Forbid();
             case TransitionOutcome.Done:
-                TempData["Success"] = successMessage;
+                TempData["StatusMessage"] = successMessage;
                 break;
             case TransitionOutcome.Conflict:
                 TempData["Conflict"] = result.Message;
