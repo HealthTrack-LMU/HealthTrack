@@ -31,32 +31,10 @@ public class ApplicationUser : IdentityUser
     public DateTime? LastLoginAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-    // Reminder preferences (matching both existing names and view binding expectations)
+    // Reminder preferences (REQ-FUNC-8.5): a switched-off type creates no reminders.
     public bool WorkoutReminders { get; set; } = true;
     public bool MealReminders { get; set; } = true;
     public bool AppointmentReminders { get; set; } = true;
-
-    // Aliases to seamlessly support Receive* property bindings in Manage.Index.cshtml
-    [NotMapped]
-    public bool ReceiveWorkoutReminders 
-    { 
-        get => WorkoutReminders; 
-        set => WorkoutReminders = value; 
-    }
-
-    [NotMapped]
-    public bool ReceiveMealReminders 
-    { 
-        get => MealReminders; 
-        set => MealReminders = value; 
-    }
-
-    [NotMapped]
-    public bool ReceiveAppointmentReminders 
-    { 
-        get => AppointmentReminders; 
-        set => AppointmentReminders = value; 
-    }
 
     // Navigation properties (relationships are configured in the DbContext subtask).
     public ApplicationUser? Trainer { get; set; }
