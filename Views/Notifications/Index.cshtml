@@ -23,7 +23,7 @@
         <h2>Notifications</h2>
         <p class="muted">Reminders and alerts, newest first.</p>
     </div>
-    @if (Model.Items.Any(n => !n.IsRead))
+    @if (Model.UnreadCount > 0)
     {
         <form asp-action="MarkAllRead" asp-route-page="@Model.Page" method="post">
             <button type="submit" class="btn btn-secondary">Mark all as read</button>
