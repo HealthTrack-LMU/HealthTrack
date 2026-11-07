@@ -75,7 +75,7 @@ public sealed class PlanOwnershipAndArchiveTests
         var response = await FormHelper.PostFormAsync(http, "/WorkoutPlans/Create", $"/WorkoutPlans/Archive/{id}", NoFields);
 
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.AreEqual("/WorkoutPlans", response.Headers.Location!.AbsolutePath);
+        Assert.AreEqual("/WorkoutPlans", response.Headers.Location!.OriginalString);
         Assert.IsFalse((await LoadPlanAsync(w.F, id)).IsActive);
     }
 
