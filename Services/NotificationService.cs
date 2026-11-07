@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Mail;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -32,20 +31,20 @@ namespace HealthTrack.Services
         private const int UniqueConstraintViolation = 2627;
 
         private readonly ApplicationDbContext _context;
-        private readonly IConfiguration? _configuration;
         private readonly TimeProvider _time;
         private readonly ILogger<NotificationService> _logger;
+        private readonly IEmailSender? _emailSender;
 
         public NotificationService(
             ApplicationDbContext context,
-            IConfiguration? configuration = null,
             TimeProvider? timeProvider = null,
-            ILogger<NotificationService>? logger = null)
+            ILogger<NotificationService>? logger = null,
+            IEmailSender? emailSender = null)
         {
             _context = context;
-            _configuration = configuration;
             _time = timeProvider ?? TimeProvider.System;
             _logger = logger ?? NullLogger<NotificationService>.Instance;
+            _emailSender = emailSender;
         }
 
         // Adds a notification. A reminder key makes it idempotent per user (Appendix C.4); alerts have no key.
@@ -211,28 +210,22 @@ namespace HealthTrack.Services
                 $"Today's meal: {i.MealType} - {i.Description}.", "DietPlanItem", i.Id)).ToList();
         }
 
+        // Optional email copy of a newly created reminder (REQ-FUNC-8.6). Never throws: the in-app row is already saved.
         private async Task TrySendEmailAsync(string userId, string subject, string body)
         {
+            if (_emailSender is null) return;
+
             try
             {
-                if (_configuration == null) return;
-                string? smtpHost = _configuration["Smtp:Host"];
-                if (string.IsNullOrEmpty(smtpHost)) return;
+                var email = await _context.Users.AsNoTracking()
+                    .Where(u => u.Id == userId).Select(u => u.Email).FirstOrDefaultAsync();
+                if (string.IsNullOrWhiteSpace(email)) return;
 
-                var user = await _context.Users.FindAsync(userId);
-                if (string.IsNullOrEmpty(user?.Email)) return;
-
-                int port = int.TryParse(_configuration["Smtp:Port"], out var p) ? p : 587;
-                string? senderEmail = _configuration["Smtp:SenderEmail"] ?? "noreply@healthtrack.local";
-
-                using var client = new SmtpClient(smtpHost, port);
-                var mailMessage = new MailMessage(senderEmail, user.Email, subject, body);
-                
-                await client.SendMailAsync(mailMessage);
+                await _emailSender.SendAsync(email, subject, body);
             }
-            catch
+            catch (Exception ex)
             {
-                // Never fail request if email dispatch fails
+                _logger.LogWarning(ex, "Reminder email step failed for user {UserId}.", userId);
             }
         }
 
