@@ -214,6 +214,15 @@ a { color: var(--accent-ink); }
   display: flex; align-items: center; justify-content: center;
 }
 
+/* Notifications list (page and prototype .notif-*). */
+.notif-list { max-height: 340px; overflow-y: auto; }
+.notif-item { display: flex; gap: .7rem; padding: .8rem 1rem; border-bottom: 1px solid var(--border); position: relative; }
+.notif-item:last-child { border-bottom: none; }
+.notif-item .ic { width: 2rem; height: 2rem; border-radius: 50%; background: var(--surface-alt); display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--accent-ink); }
+.notif-item .txt { font-size: .82rem; line-height: 1.4; }
+.notif-item .time { font-size: .72rem; color: var(--text-faint); margin-top: .15rem; }
+.notif-item.unread::after { content: ""; position: absolute; left: .35rem; top: 1.1rem; width: .4rem; height: .4rem; border-radius: 50%; background: var(--info); }
+
 .avatar {
   width: 2.1rem; height: 2.1rem; border-radius: 50%; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
