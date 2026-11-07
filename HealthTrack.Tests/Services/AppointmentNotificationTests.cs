@@ -128,7 +128,7 @@ public sealed class AppointmentNotificationTests
     public async Task GivenProviderCompletes_WhenSaved_ThenTheClientIsToldItWasCompleted()
     {
         using var s = await Setup.CreateAsync();
-        var id = await s.AddAsync(AppointmentStatus.Approved, Day);
+        var id = await s.AddAsync(AppointmentStatus.Approved, -10);   // started, so it can be completed (D2)
 
         await s.Service.CompleteAsync(id, s.ProviderId);
 
