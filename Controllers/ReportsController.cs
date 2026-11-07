@@ -1,69 +1,90 @@
-using System;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
 using HealthTrack.Models;
 using HealthTrack.Services;
+using HealthTrack.ViewModels;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
-namespace HealthTrack.Controllers
+namespace HealthTrack.Controllers;
+
+/// <summary>
+/// Reports for Trainers and Administrators (REQ-FUNC-7.4 to 7.6). Which data a caller gets is decided in ReportService from the
+/// signed-in principal; the role attributes here are the first line of defence (BR-03, BR-08).
+/// </summary>
+[Authorize(Roles = $"{AppRoles.Trainer},{AppRoles.Administrator}")]
+public class ReportsController(ReportService reports, TimeProvider time) : Controller
 {
-    [Authorize(Roles = "Trainer,Administrator")]
-    public class ReportsController : Controller
+    [HttpGet]
+    public IActionResult Index() =>
+        User.IsInRole(AppRoles.Administrator) ? RedirectToAction(nameof(Routines)) : RedirectToAction(nameof(Performance));
+
+    // Per-client figures: Trainers only, an Administrator never sees individual Clients (BR-08).
+    [HttpGet]
+    [Authorize(Roles = AppRoles.Trainer)]
+    public async Task<IActionResult> Performance(DateOnly? from, DateOnly? to)
     {
-        private readonly ReportService _reportService;
-        private readonly UserManager<ApplicationUser> _userManager;
-
-        public ReportsController(ReportService reportService, UserManager<ApplicationUser> userManager)
+        var (period, error) = ResolvePeriod(from, to);
+        if (error is not null)
         {
-            _reportService = reportService;
-            _userManager = userManager;
+            return Rejected("Performance", new PerformanceReportViewModel { Period = Fallback(), Error = error });
         }
 
-        [HttpGet]
-        public async Task<IActionResult> Index(string? startDate, string? endDate, string tab = "performance")
+        return View(new PerformanceReportViewModel { Period = period!, Rows = await reports.GetClientPerformanceAsync(period!.From, period.To) });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Routines(DateOnly? from, DateOnly? to)
+    {
+        var (period, error) = ResolvePeriod(from, to);
+        if (error is not null)
         {
-            string? userId = _userManager.GetUserId(User);
-            if (string.IsNullOrEmpty(userId)) return Challenge();
-
-            bool isAdmin = User.IsInRole("Administrator");
-            ViewBag.IsAdmin = isAdmin;
-            ViewBag.ActiveTab = tab;
-
-            if (tab == "routines")
-            {
-                var routines = await _reportService.GetPopularRoutinesAsync(userId, isAdmin);
-                return View("Routines", routines);
-            }
-            else if (tab == "engagement" && isAdmin)
-            {
-                var stats = await _reportService.GetEngagementStatsAsync();
-                return View("Engagement", stats);
-            }
-
-            DateOnly start = string.IsNullOrEmpty(startDate) ? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)) : DateOnly.Parse(startDate);
-            DateOnly end = string.IsNullOrEmpty(endDate) ? DateOnly.FromDateTime(DateTime.UtcNow) : DateOnly.Parse(endDate);
-
-            ViewBag.StartDate = start.ToString("yyyy-MM-dd");
-            ViewBag.EndDate = end.ToString("yyyy-MM-dd");
-
-            var performanceData = await _reportService.GetClientPerformanceReportAsync(userId, start, end);
-            return View("Index", performanceData);
+            return Rejected("Routines", new RoutinesReportViewModel { Period = Fallback(), Error = error });
         }
 
-        [HttpGet]
-        public async Task<IActionResult> ExportCsv(string? startDate, string? endDate)
+        return View(new RoutinesReportViewModel { Period = period!, Report = await reports.GetPopularRoutinesAsync(period!.From, period.To) });
+    }
+
+    [HttpGet]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public async Task<IActionResult> Engagement(DateOnly? from, DateOnly? to)
+    {
+        var (period, error) = ResolvePeriod(from, to);
+        if (error is not null)
         {
-            string? userId = _userManager.GetUserId(User);
-            if (string.IsNullOrEmpty(userId)) return Challenge();
-
-            DateOnly start = string.IsNullOrEmpty(startDate) ? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)) : DateOnly.Parse(startDate);
-            DateOnly end = string.IsNullOrEmpty(endDate) ? DateOnly.FromDateTime(DateTime.UtcNow) : DateOnly.Parse(endDate);
-
-            var performanceData = await _reportService.GetClientPerformanceReportAsync(userId, start, end);
-            var csvBytes = ReportService.GenerateClientPerformanceCsv(performanceData);
-
-            return File(csvBytes, "text/csv", $"ClientPerformance_{start:yyyyMMdd}_{end:yyyyMMdd}.csv");
+            return Rejected("Engagement", new EngagementReportViewModel { Period = Fallback(), Error = error });
         }
+
+        return View(new EngagementReportViewModel { Period = period!, Stats = await reports.GetEngagementAsync(period!.From, period.To) });
+    }
+
+    [HttpGet]
+    [Authorize(Roles = AppRoles.Trainer)]
+    public async Task<IActionResult> ExportCsv(DateOnly? from, DateOnly? to)
+    {
+        var (period, error) = ResolvePeriod(from, to);
+        if (error is not null)
+        {
+            return BadRequest(error);
+        }
+
+        var rows = await reports.GetClientPerformanceAsync(period!.From, period.To);
+        return File(ReportService.GenerateClientPerformanceCsv(rows), "text/csv", $"ClientPerformance_{period.From:yyyyMMdd}_{period.To:yyyyMMdd}.csv");
+    }
+
+    private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
+    // The default period, used to fill the filter when the requested one was rejected.
+    private ReportPeriod Fallback() => ReportPeriod.Resolve(null, null, Today).Period!;
+
+    // from/to are DateOnly? so garbage fails model binding; both kinds of problem end as a message, never a 500.
+    private (ReportPeriod? Period, string? Error) ResolvePeriod(DateOnly? from, DateOnly? to) =>
+        ModelState.IsValid
+            ? ReportPeriod.Resolve(from, to, Today)
+            : (null, "Enter the dates as valid dates, for example 2026-11-04.");
+
+    // Same view, HTTP 400, a message and no data.
+    private ViewResult Rejected(string view, object model)
+    {
+        Response.StatusCode = StatusCodes.Status400BadRequest;
+        return View(view, model);
     }
 }
