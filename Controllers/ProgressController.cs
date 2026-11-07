@@ -1,81 +1,100 @@
-using System.Linq;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
 using HealthTrack.Models;
 using HealthTrack.Services;
+using HealthTrack.ViewModels;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
-namespace HealthTrack.Controllers
+namespace HealthTrack.Controllers;
+
+/// <summary>
+/// The signed-in Client's progress page and the JSON feeds for its charts (REQ-FUNC-7.1 to 7.4, BR-02).
+/// The user id comes from the principal only; no request value can select another Client.
+/// </summary>
+[Authorize(Roles = AppRoles.Client)]
+public class ProgressController(ProgressService progress, IAccessScopeService scope) : Controller
 {
-    [Authorize(Roles = "Client")]
-    public class ProgressController : Controller
+    private static readonly int[] TrendRanges = [30, 90, 365];
+
+    [HttpGet]
+    public async Task<IActionResult> Index()
     {
-        private readonly ProgressService _progressService;
-        private readonly UserManager<ApplicationUser> _userManager;
-
-        public ProgressController(ProgressService progressService, UserManager<ApplicationUser> userManager)
+        if (scope.UserId is not { } userId)
         {
-            _progressService = progressService;
-            _userManager = userManager;
+            return Forbid();
         }
 
-        [HttpGet]
-        public IActionResult Index()
+        return View(new ProgressViewModel { Current = await progress.GetCurrentBmiAsync(userId) });
+    }
+
+    // Weight and BMI points for 30, 90 or 365 days, oldest first.
+    [HttpGet]
+    public async Task<IActionResult> WeightData(int days = 30)
+    {
+        if (scope.UserId is not { } userId)
         {
-            return View();
+            return Forbid();
         }
 
-        [HttpGet]
-        public async Task<JsonResult> WeightData(int days = 30)
+        if (!ModelState.IsValid || !TrendRanges.Contains(days))
         {
-            string? userId = _userManager.GetUserId(User);
-            if (string.IsNullOrEmpty(userId))
-            {
-                return Json(new { labels = new string[0], weights = new decimal[0], bmis = new decimal[0] });
-            }
-
-            var trend = await _progressService.GetWeightTrendAsync(userId, days);
-
-            var data = new
-            {
-                labels = trend.Select(t => t.Date).ToArray(),
-                weights = trend.Select(t => t.Weight).ToArray(),
-                bmis = trend.Select(t => t.Bmi).ToArray()
-            };
-
-            return Json(data);
+            return Bad("The range must be 30, 90 or 365 days.");
         }
 
-        [HttpGet]
-        public async Task<JsonResult> WeeklyCaloriesData()
+        try
         {
-            string? userId = _userManager.GetUserId(User);
-            if (string.IsNullOrEmpty(userId)) return Json(new { labels = new string[0], data = new int[0] });
-
-            var weekly = await _progressService.GetWeeklyCaloriesAsync(userId);
-
+            var trend = await progress.GetWeightTrendAsync(userId, days);
             return Json(new
             {
-                labels = weekly.Select(w => w.WeekLabel).ToArray(),
-                data = weekly.Select(w => w.TotalCaloriesBurned).ToArray()
+                labels = trend.Select(t => t.Date),
+                weights = trend.Select(t => t.Weight),
+                bmis = trend.Select(t => t.Bmi),
+                categories = trend.Select(t => t.Category)
             });
         }
-
-        [HttpGet]
-        public async Task<JsonResult> DailyCaloriesData()
+        catch (ArgumentOutOfRangeException)
         {
-            string? userId = _userManager.GetUserId(User);
-            if (string.IsNullOrEmpty(userId)) return Json(new { labels = new string[0], consumed = new int[0], target = new int[0] });
-
-            var daily = await _progressService.GetDailyCalorieComparisonAsync(userId);
-
-            return Json(new
-            {
-                labels = daily.Select(d => d.Date).ToArray(),
-                consumed = daily.Select(d => d.CaloriesConsumed).ToArray(),
-                target = daily.Select(d => d.CalorieTarget).ToArray()
-            });
+            return Bad("The range must be 30, 90 or 365 days.");
         }
     }
+
+    [HttpGet]
+    public async Task<IActionResult> WeeklyCaloriesData(int weeks = 8)
+    {
+        if (scope.UserId is not { } userId)
+        {
+            return Forbid();
+        }
+
+        if (!ModelState.IsValid || weeks is < 1 or > 52)
+        {
+            return Bad("The number of weeks must be between 1 and 52.");
+        }
+
+        var data = await progress.GetWeeklyCaloriesAsync(userId, weeks);
+        return Json(new { labels = data.Select(w => w.WeekLabel), data = data.Select(w => w.TotalCaloriesBurned) });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DailyCaloriesData(int days = 14)
+    {
+        if (scope.UserId is not { } userId)
+        {
+            return Forbid();
+        }
+
+        if (!ModelState.IsValid || days is < 1 or > 90)
+        {
+            return Bad("The number of days must be between 1 and 90.");
+        }
+
+        var data = await progress.GetDailyCalorieComparisonAsync(userId, days);
+        return Json(new
+        {
+            labels = data.Select(d => d.Date),
+            consumed = data.Select(d => d.CaloriesConsumed),
+            target = data.Select(d => d.CalorieTarget)
+        });
+    }
+
+    private BadRequestObjectResult Bad(string message) => BadRequest(new { error = message });
 }
