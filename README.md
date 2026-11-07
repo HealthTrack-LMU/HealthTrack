@@ -168,8 +168,15 @@ Then start the app to re-migrate and re-seed. This is also required after changi
 | `/Home/Privacy`       | Anyone                                                     |
 | `/Error/AccessDenied` | Anyone (the 403 page)                                      |
 | `/does-not-exist`     | Anyone (any unknown URL shows the 404 page)                |
+| `/WorkoutPlans`       | Trainer or Client (plans of assigned Clients / own plans)  |
+| `/WorkoutPlans/Create` | Trainer (new workout plan for an assigned Client)          |
+| `/DietPlans`          | Trainer or Client (plans of assigned Clients / own plans)  |
+| `/DietPlans/Create`   | Trainer (new diet plan for an assigned Client)             |
+| `/WorkoutLogs`        | Client (own workout logs)                                  |
+| `/MealLogs`           | Client (own meal logs)                                     |
+| `/Measurements`       | Client (own health measurements)                           |
 
-Feature pages (plans, logs, appointments and so on) arrive with later components; the planned routes are in the SRS, Section 4.1 "User Interfaces" (primary views table).
+The plan and log pages above belong to Component 5. The other feature pages (appointments, progress, reports, notifications) belong to their own components; all routes are listed in the SRS, Section 4.1 "User Interfaces" (primary views table).
 
 ### Common problems
 
@@ -226,12 +233,20 @@ Details and the per-feature checklist are in [docs/security-checklist.md](docs/s
 
   A mail that cannot be sent never stops a page or the in-app reminder (the whole send is cut off after 5 seconds).
 
+## Workout and diet management
+
+- The rules and queries live in `PlanService` (workout and diet plans) and `LogService` (workout logs, meal logs, measurements); the five controllers only bind, validate and choose the response.
+- Archived plans are read-only: they stay in the history but cannot be edited, and archiving twice changes nothing.
+- Editing a plan updates its items in place, so logs linked to an exercise or meal keep their link. Removing a row keeps its logs with the link cleared.
+- A workout exercise needs reps or a duration. Notes, blood pressure and heart rate are encrypted by `LogService`.
+- Verification notes and test mapping: [docs/workout-diet-verification.md](docs/workout-diet-verification.md).
+
 ## Project structure
 
 | Folder               | Purpose                                                                            |
 | -------------------- | ---------------------------------------------------------------------------------- |
 | `Controllers/`       | Thin MVC controllers; each calls a service and returns a view                      |
-| `Services/`          | Business logic (appointments, progress, notifications, reports, audit, encryption) |
+| `Services/`          | Business logic (plans, logs, appointments, progress, notifications, reports, audit, encryption) |
 | `Data/`              | `ApplicationDbContext`, EF Core configuration and the seeder                       |
 | `Migrations/`        | EF Core migrations (generated)                                                     |
 | `Models/`            | Entity classes mapped to the database                                              |
@@ -267,6 +282,8 @@ The full list is in [docs/security-checklist.md](docs/security-checklist.md). In
 - Admin-created staff are not forced to change the temporary password at first login (the SRS does not require it).
 - Registration reveals that an email is already registered (needed for the unique-email rule); only the login page hides it.
 - A locked-out account returns faster than a wrong password.
+- The plan-link dropdown on the log forms offers today's plan items only.
+- A Client can have several active plans at the same time.
 
 ## Branching and pull requests
 
