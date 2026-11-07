@@ -56,9 +56,10 @@ public class ReportsController(ReportService reports, TimeProvider time) : Contr
         return View(new EngagementReportViewModel { Period = period!, Stats = await reports.GetEngagementAsync(period!.From, period.To) });
     }
 
+    // Exports: same period rules as the pages; a bad period is a plain 400, no data gives a file with only the header row.
     [HttpGet]
     [Authorize(Roles = AppRoles.Trainer)]
-    public async Task<IActionResult> ExportCsv(DateOnly? from, DateOnly? to)
+    public async Task<IActionResult> ExportPerformanceCsv(DateOnly? from, DateOnly? to)
     {
         var (period, error) = ResolvePeriod(from, to);
         if (error is not null)
@@ -67,8 +68,38 @@ public class ReportsController(ReportService reports, TimeProvider time) : Contr
         }
 
         var rows = await reports.GetClientPerformanceAsync(period!.From, period.To);
-        return File(ReportService.GenerateClientPerformanceCsv(rows), "text/csv", $"ClientPerformance_{period.From:yyyyMMdd}_{period.To:yyyyMMdd}.csv");
+        return CsvFile(ReportService.GenerateClientPerformanceCsv(rows), "ClientPerformance", period);
     }
+
+    [HttpGet]
+    public async Task<IActionResult> ExportRoutinesCsv(DateOnly? from, DateOnly? to)
+    {
+        var (period, error) = ResolvePeriod(from, to);
+        if (error is not null)
+        {
+            return BadRequest(error);
+        }
+
+        var report = await reports.GetPopularRoutinesAsync(period!.From, period.To);
+        return CsvFile(ReportService.GeneratePopularRoutinesCsv(report), "PopularRoutines", period);
+    }
+
+    [HttpGet]
+    [Authorize(Roles = AppRoles.Administrator)]
+    public async Task<IActionResult> ExportEngagementCsv(DateOnly? from, DateOnly? to)
+    {
+        var (period, error) = ResolvePeriod(from, to);
+        if (error is not null)
+        {
+            return BadRequest(error);
+        }
+
+        var stats = await reports.GetEngagementAsync(period!.From, period.To);
+        return CsvFile(ReportService.GenerateEngagementCsv(stats), "Engagement", period);
+    }
+
+    private FileContentResult CsvFile(byte[] bytes, string name, ReportPeriod period) =>
+        File(bytes, "text/csv", $"{name}_{period.From:yyyyMMdd}_{period.To:yyyyMMdd}.csv");
 
     private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
 
