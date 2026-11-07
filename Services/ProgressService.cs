@@ -261,9 +261,6 @@ public class ProgressService
         return BuildAdherence(scheduled, done);
     }
 
-    /// <summary>Adherence text for counts: "No plan" when nothing was scheduled, otherwise a rounded, clamped percentage.</summary>
-    public string CalculateAdherenceString(int scheduledCount, int loggedCount) => BuildAdherence(scheduledCount, loggedCount).Display;
-
     private static AdherenceResult BuildAdherence(int scheduled, int done)
     {
         if (scheduled <= 0)
