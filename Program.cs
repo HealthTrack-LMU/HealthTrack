@@ -98,6 +98,8 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<AppointmentService>();
+builder.Services.AddScoped<ProgressService>();
+builder.Services.AddScoped<ReportService>();
 
 // Dashboard sample data, read once on first use (UI-only phase).
 builder.Services.AddSingleton(sp => DashboardSample.Load(sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath));
