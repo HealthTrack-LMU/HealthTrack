@@ -57,18 +57,19 @@ public sealed class ControllerDependencyTests
     }
 
     [TestMethod]
-    public async Task GivenSignedInTrainer_WhenTheyOpenReports_ThenPageLoads()
+    public async Task GivenSignedInTrainer_WhenTheyOpenReports_ThenTheyReachTheRealPerformancePage()
     {
         using var factory = new HealthTrackFactory();
         using var client = factory.CreateTestClient(AppRoles.Trainer);
 
-        var response = await client.GetAsync("/Reports");
-        var body = await response.Content.ReadAsStringAsync();
+        var index = await client.GetAsync("/Reports");
+        var page = await client.GetAsync("/Reports/Performance");
+        var body = await page.Content.ReadAsStringAsync();
 
-        Assert.AreEqual(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual(System.Net.HttpStatusCode.Redirect, index.StatusCode);
+        Assert.AreEqual("/Reports/Performance", index.Headers.Location!.OriginalString);
+        Assert.AreEqual(System.Net.HttpStatusCode.OK, page.StatusCode);
         Assert.DoesNotContain("Something went wrong", body);
-
-        // KNOWN FALSE GREEN until Stage 4: ComingSoonController still owns /Reports, so this does not reach ReportsController.
-        // Remove that stand-in action, then assert a string only the real Reports view contains.
+        Assert.Contains("Client performance", body);
     }
 }
