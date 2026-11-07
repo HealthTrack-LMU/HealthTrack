@@ -1,0 +1,294 @@
+using HealthTrack.Data;
+using HealthTrack.Models;
+using HealthTrack.ViewModels;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
+
+namespace HealthTrack.Services;
+
+// Workout and diet plan rules (Component 5): who may see or write a plan (BR-02, BR-03),
+// saving plan + items + client alert + audit row in ONE transaction (REQ-NF-RELY-5.4),
+// and friendly failures instead of crashes (REQ-NF-RELY-5.5).
+public class PlanService(
+    ApplicationDbContext context,
+    IAccessScopeService scope,
+    IAuditService audit,
+    NotificationService notifications)
+{
+    private const string SaveFailed = "The plan could not be saved. Please try again.";
+    private const string ArchiveFailed = "The plan could not be archived. Please try again.";
+
+    // ---- Reading ----
+
+    // Plans this user may see: a client sees own plans, a trainer sees plans of assigned clients. Active first.
+    public Task<List<WorkoutPlan>> ListWorkoutPlansAsync() =>
+        scope.ScopeToCurrentUser(context.WorkoutPlans.AsNoTracking(), p => p.ClientId)
+            .Include(p => p.Client).Include(p => p.Trainer).Include(p => p.Items)
+            .OrderByDescending(p => p.IsActive).ThenByDescending(p => p.StartDate)
+            .ToListAsync();
+
+    public Task<List<DietPlan>> ListDietPlansAsync() =>
+        scope.ScopeToCurrentUser(context.DietPlans.AsNoTracking(), p => p.ClientId)
+            .Include(p => p.Client).Include(p => p.Trainer).Include(p => p.Items)
+            .OrderByDescending(p => p.IsActive).ThenByDescending(p => p.StartDate)
+            .ToListAsync();
+
+    // One plan, or null when it is missing or not allowed (the two look the same, so ids cannot be guessed).
+    public Task<WorkoutPlan?> GetWorkoutPlanAsync(int id) =>
+        scope.ScopeToCurrentUser(context.WorkoutPlans.AsNoTracking(), p => p.ClientId)
+            .Include(p => p.Client).Include(p => p.Trainer).Include(p => p.Items)
+            .FirstOrDefaultAsync(p => p.Id == id);
+
+    public Task<DietPlan?> GetDietPlanAsync(int id) =>
+        scope.ScopeToCurrentUser(context.DietPlans.AsNoTracking(), p => p.ClientId)
+            .Include(p => p.Client).Include(p => p.Trainer).Include(p => p.Items)
+            .FirstOrDefaultAsync(p => p.Id == id);
+
+    // The trainer's active, assigned clients for the form drop-down.
+    public async Task<List<SelectListItem>> GetClientOptionsAsync()
+    {
+        var me = scope.UserId;
+        return await context.Users.AsNoTracking().Where(u => u.TrainerId == me && u.IsActive)
+            .OrderBy(u => u.FullName).Select(u => new SelectListItem(u.FullName, u.Id)).ToListAsync();
+    }
+
+    // BR-03: true only when the client is assigned to this trainer and the account is active.
+    public async Task<bool> CanPlanForAsync(string clientId) =>
+        await scope.CanAccessClientAsync(clientId)
+        && await context.Users.AnyAsync(u => u.Id == clientId && u.IsActive);
+
+    // The client of a plan this trainer wrote and may still access, or null (missing and not-allowed look the same).
+    public async Task<string?> FindEditableWorkoutClientIdAsync(int id)
+    {
+        var me = scope.UserId;
+        var clientId = await context.WorkoutPlans.AsNoTracking()
+            .Where(p => p.Id == id && p.TrainerId == me).Select(p => p.ClientId).FirstOrDefaultAsync();
+        return clientId is not null && await scope.CanAccessClientAsync(clientId) ? clientId : null;
+    }
+
+    public async Task<string?> FindEditableDietClientIdAsync(int id)
+    {
+        var me = scope.UserId;
+        var clientId = await context.DietPlans.AsNoTracking()
+            .Where(p => p.Id == id && p.TrainerId == me).Select(p => p.ClientId).FirstOrDefaultAsync();
+        return clientId is not null && await scope.CanAccessClientAsync(clientId) ? clientId : null;
+    }
+
+    // The saved plan as a form model for editing, or null when the trainer may not edit it.
+    public async Task<WorkoutPlanViewModel?> GetWorkoutPlanForEditAsync(int id)
+    {
+        var me = scope.UserId;
+        var plan = await context.WorkoutPlans.AsNoTracking().Include(p => p.Items)
+            .FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+        if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return null;
+
+        return new WorkoutPlanViewModel
+        {
+            Id = plan.Id,
+            ClientId = plan.ClientId,
+            Title = plan.Title,
+            Goal = plan.Goal,
+            StartDate = plan.StartDate,
+            EndDate = plan.EndDate,
+            Items = plan.Items.OrderBy(i => i.DayOfWeek).Select(i => new WorkoutPlanItemViewModel
+            {
+                DayOfWeek = i.DayOfWeek, ExerciseName = i.ExerciseName, Sets = i.Sets, Reps = i.Reps,
+                DurationMinutes = i.DurationMinutes, Notes = i.Notes
+            }).ToList()
+        };
+    }
+
+    public async Task<DietPlanViewModel?> GetDietPlanForEditAsync(int id)
+    {
+        var me = scope.UserId;
+        var plan = await context.DietPlans.AsNoTracking().Include(p => p.Items)
+            .FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+        if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return null;
+
+        return new DietPlanViewModel
+        {
+            Id = plan.Id,
+            ClientId = plan.ClientId,
+            Title = plan.Title,
+            DailyCalorieTarget = plan.DailyCalorieTarget,
+            StartDate = plan.StartDate,
+            EndDate = plan.EndDate,
+            Items = plan.Items.OrderBy(i => i.MealType).Select(i => new DietPlanItemViewModel
+            {
+                MealType = i.MealType, Description = i.Description, Calories = i.Calories,
+                ProteinG = i.ProteinG, CarbsG = i.CarbsG, FatG = i.FatG
+            }).ToList()
+        };
+    }
+
+    // ---- Writing ----
+
+    // Create a workout plan for an assigned client. The trainer id comes from the login, never from the form.
+    public async Task<ServiceResult> CreateWorkoutPlanAsync(WorkoutPlanViewModel vm)
+    {
+        if (!await CanPlanForAsync(vm.ClientId)) return ServiceResult.Forbidden();
+
+        var plan = new WorkoutPlan { TrainerId = scope.UserId!, ClientId = vm.ClientId };
+        ApplyWorkout(plan, vm);
+        context.WorkoutPlans.Add(plan);
+        return await SaveWithAlertAsync(plan.ClientId, "WorkoutPlan", () => plan.Id,
+            $"A new workout plan was assigned to you: {plan.Title}.", "WorkoutPlanCreated");
+    }
+
+    // Save changes to a workout plan: the old exercise rows are replaced by the new ones.
+    public async Task<ServiceResult> EditWorkoutPlanAsync(int id, WorkoutPlanViewModel vm)
+    {
+        var me = scope.UserId;
+        var plan = await context.WorkoutPlans.Include(p => p.Items).FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+        if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return ServiceResult.Forbidden();
+
+        context.WorkoutPlanItems.RemoveRange(plan.Items);
+        plan.Items.Clear();
+        ApplyWorkout(plan, vm);
+        return await SaveWithAlertAsync(plan.ClientId, "WorkoutPlan", () => plan.Id,
+            $"Your workout plan was updated: {plan.Title}.", "WorkoutPlanEdited");
+    }
+
+    public async Task<ServiceResult> CreateDietPlanAsync(DietPlanViewModel vm)
+    {
+        if (!await CanPlanForAsync(vm.ClientId)) return ServiceResult.Forbidden();
+
+        var plan = new DietPlan { TrainerId = scope.UserId!, ClientId = vm.ClientId };
+        ApplyDiet(plan, vm);
+        context.DietPlans.Add(plan);
+        return await SaveWithAlertAsync(plan.ClientId, "DietPlan", () => plan.Id,
+            $"A new diet plan was assigned to you: {plan.Title}.", "DietPlanCreated");
+    }
+
+    public async Task<ServiceResult> EditDietPlanAsync(int id, DietPlanViewModel vm)
+    {
+        var me = scope.UserId;
+        var plan = await context.DietPlans.Include(p => p.Items).FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+        if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return ServiceResult.Forbidden();
+
+        context.DietPlanItems.RemoveRange(plan.Items);
+        plan.Items.Clear();
+        ApplyDiet(plan, vm);
+        return await SaveWithAlertAsync(plan.ClientId, "DietPlan", () => plan.Id,
+            $"Your diet plan was updated: {plan.Title}.", "DietPlanEdited");
+    }
+
+    // Archive = hide the plan from the active list but keep it in history. A plan changed or removed
+    // by someone else in the meantime is treated like a missing one.
+    public async Task<ServiceResult> ArchiveWorkoutPlanAsync(int id)
+    {
+        var me = scope.UserId;
+        var plan = await context.WorkoutPlans.FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+        if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return ServiceResult.Forbidden();
+
+        plan.IsActive = false;
+        return await SaveArchiveAsync("WorkoutPlanArchived", plan.Id);
+    }
+
+    public async Task<ServiceResult> ArchiveDietPlanAsync(int id)
+    {
+        var me = scope.UserId;
+        var plan = await context.DietPlans.FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+        if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return ServiceResult.Forbidden();
+
+        plan.IsActive = false;
+        return await SaveArchiveAsync("DietPlanArchived", plan.Id);
+    }
+
+    // ---- Helpers ----
+
+    // Copy the form values into the workout plan (header, then every exercise row).
+    private static void ApplyWorkout(WorkoutPlan plan, WorkoutPlanViewModel vm)
+    {
+        plan.Title = vm.Title.Trim();
+        plan.Goal = string.IsNullOrWhiteSpace(vm.Goal) ? null : vm.Goal.Trim();
+        plan.StartDate = vm.StartDate!.Value;
+        plan.EndDate = vm.EndDate!.Value;
+        foreach (var i in vm.Items)
+        {
+            plan.Items.Add(new WorkoutPlanItem
+            {
+                DayOfWeek = i.DayOfWeek,
+                ExerciseName = i.ExerciseName.Trim(),
+                Sets = i.Sets,
+                Reps = i.Reps,
+                DurationMinutes = i.DurationMinutes,
+                Notes = string.IsNullOrWhiteSpace(i.Notes) ? null : i.Notes.Trim()
+            });
+        }
+    }
+
+    // Copy the form values into the diet plan and add one item per meal row.
+    private static void ApplyDiet(DietPlan plan, DietPlanViewModel vm)
+    {
+        plan.Title = vm.Title.Trim();
+        plan.DailyCalorieTarget = vm.DailyCalorieTarget!.Value;
+        plan.StartDate = vm.StartDate!.Value;
+        plan.EndDate = vm.EndDate!.Value;
+        foreach (var i in vm.Items)
+        {
+            plan.Items.Add(new DietPlanItem
+            {
+                MealType = i.MealType,
+                Description = i.Description.Trim(),
+                Calories = i.Calories,
+                ProteinG = i.ProteinG,
+                CarbsG = i.CarbsG,
+                FatG = i.FatG
+            });
+        }
+    }
+
+    // Saves the staged plan, its alert to the client and the audit row in ONE transaction (REQ-NF-RELY-5.4).
+    // On any failure nothing is kept (leaving without Commit rolls back) and a friendly message is returned.
+    private async Task<ServiceResult> SaveWithAlertAsync(
+        string clientId, string relatedType, Func<int> planId, string message, string action)
+    {
+        try
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            await context.SaveChangesAsync();
+
+            // AddAsync returns Failed (instead of throwing) when the alert cannot be saved.
+            if (await notifications.AddAsync(clientId, NotificationType.Alert, message,
+                    relatedType: relatedType, relatedId: planId()) == AddResult.Failed)
+            {
+                context.ChangeTracker.Clear();
+                return ServiceResult.Failed(SaveFailed);
+            }
+
+            await audit.LogAsync(scope.UserId, action, $"Plan {planId()}");
+            await transaction.CommitAsync();
+            return ServiceResult.Ok(planId());
+        }
+        catch (DbUpdateException)   // includes DbUpdateConcurrencyException
+        {
+            context.ChangeTracker.Clear();
+            return ServiceResult.Failed(SaveFailed);
+        }
+    }
+
+    // Saves the archive flag and the audit row together. A concurrent change (row already gone) is
+    // treated like not-found; any other database refusal returns a friendly message.
+    private async Task<ServiceResult> SaveArchiveAsync(string action, int planId)
+    {
+        try
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            await context.SaveChangesAsync();
+            await audit.LogAsync(scope.UserId, action, $"Plan {planId}");
+            await transaction.CommitAsync();
+            return ServiceResult.Ok(planId);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            context.ChangeTracker.Clear();
+            return ServiceResult.Forbidden();
+        }
+        catch (DbUpdateException)
+        {
+            context.ChangeTracker.Clear();
+            return ServiceResult.Failed(ArchiveFailed);
+        }
+    }
+}
