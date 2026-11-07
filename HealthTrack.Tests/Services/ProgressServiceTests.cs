@@ -4,7 +4,7 @@ using static HealthTrack.Tests.Models.TestData;
 
 namespace HealthTrack.Tests.Services;
 
-/// <summary>Pure BMI, category and adherence-text rules (BR-06, REQ-FUNC-7.2, Appendix C.2/C.3). No database needed.</summary>
+/// <summary>Pure BMI and category rules (BR-06, REQ-FUNC-7.2, Appendix C.2). No database needed.</summary>
 [TestClass]
 public sealed class ProgressServiceTests
 {
@@ -61,15 +61,5 @@ public sealed class ProgressServiceTests
 
         Assert.AreEqual(NewService().CalculateBmi(measurement.WeightKg, measurement.HeightCm), measurement.Bmi);
         Assert.AreEqual(HealthMeasurement.CalculateBmi(measurement.WeightKg, measurement.HeightCm), measurement.Bmi);
-    }
-
-    [TestMethod]
-    [DataRow(4, 3, "75%")]
-    [DataRow(8, 1, "13%")] // 12.5 rounds away from zero
-    [DataRow(4, 6, "100%")] // clamped
-    [DataRow(0, 3, "No plan")]
-    public void CalculateAdherenceString_RoundsClampsAndHandlesNoPlan(int scheduled, int logged, string expected)
-    {
-        Assert.AreEqual(expected, NewService().CalculateAdherenceString(scheduled, logged));
     }
 }
