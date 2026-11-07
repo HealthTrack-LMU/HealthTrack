@@ -8,7 +8,7 @@
     // The current filter and page, carried by Edit and Delete so the user comes back to the same list.
     var fromText = (ViewData["From"] as DateOnly?)?.ToString("yyyy-MM-dd");
     var toText = (ViewData["To"] as DateOnly?)?.ToString("yyyy-MM-dd");
-    var pageNo = ViewData["Page"] as int?;
+    var pageNo = ViewData["Page"] is int currentPage && currentPage > 1 ? currentPage : (int?)null;   // page 1 is the default, so it is left out
 }
 
 <partial name="_PageStyles" />
