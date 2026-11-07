@@ -34,7 +34,10 @@ public sealed partial class SourceScanTests
 
     // ViewModel.Property pairs that look privileged but are intended. Role: only the Administrator-only
     // AdminUsersController uses CreateStaffViewModel, restricted to Trainer/Administrator by [AllowedValues] (BR-01).
-    private static readonly string[] PrivilegedAllowList = ["CreateStaffViewModel.Role"];
+    // ClientId on the two plan ViewModels is the Trainer's client choice on Create: PlanService.CanPlanForAsync
+    // checks it against the BR-03 assignment on every create, and Edit overwrites it with the plan's own client.
+    private static readonly string[] PrivilegedAllowList =
+        ["CreateStaffViewModel.Role", "WorkoutPlanViewModel.ClientId", "DietPlanViewModel.ClientId"];
 
     internal static readonly string Root = FindRoot();
 
@@ -166,7 +169,10 @@ public sealed partial class SourceScanTests
             .Select(x => x.Parameter.ParameterType)
             .Where(t => t.Namespace == "HealthTrack.ViewModels")
             .Distinct()
-            .SelectMany(t => t.GetProperties().Select(p => $"{t.Name}.{p.Name}"))
+            // [BindNever] properties cannot be set by a post, so they are not over-posting risks.
+            .SelectMany(t => t.GetProperties()
+                .Where(p => p.GetCustomAttribute<Microsoft.AspNetCore.Mvc.ModelBinding.BindNeverAttribute>() is null)
+                .Select(p => $"{t.Name}.{p.Name}"))
             .Where(full => PrivilegedPropertyNames.Contains(full[(full.IndexOf('.') + 1)..]) || full.EndsWith(".Role"))
             .Except(PrivilegedAllowList)
             .ToList();
