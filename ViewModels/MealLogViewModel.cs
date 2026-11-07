@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using HealthTrack.Models;
 
 namespace HealthTrack.ViewModels;
@@ -6,7 +7,7 @@ namespace HealthTrack.ViewModels;
 // Form model for adding and editing a meal log (REQ-FUNC-5.7).
 public class MealLogViewModel
 {
-    public int Id { get; set; }
+    [BindNever] public int Id { get; set; }   // comes from the route, never from the form
 
     // Date cannot be in the future. Defaults to today.
     [Required(ErrorMessage = "Please choose the meal date.")]
@@ -15,6 +16,8 @@ public class MealLogViewModel
     [Display(Name = "Date")]
     public DateOnly? LogDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
 
+    // Rejects numbers that are not a meal type (for example 99).
+    [EnumDataType(typeof(MealType), ErrorMessage = "Choose a valid meal type.")]
     [Display(Name = "Meal type")]
     public MealType MealType { get; set; }
 
