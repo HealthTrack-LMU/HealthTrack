@@ -1,77 +1,75 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-using HealthTrack.Services;
 using HealthTrack.Models;
-using System;
-using System.Collections.Generic;
-using System.Linq;
+using HealthTrack.Services;
+using static HealthTrack.Tests.Models.TestData;
 
-namespace HealthTrack.Tests.Services
+namespace HealthTrack.Tests.Services;
+
+/// <summary>Pure BMI, category and adherence-text rules (BR-06, REQ-FUNC-7.2, Appendix C.2/C.3). No database needed.</summary>
+[TestClass]
+public sealed class ProgressServiceTests
 {
-    [TestClass]
-    public class ProgressServiceTests
+    // The BMI methods never touch the context or the clock, so a service built without a database is enough here.
+    private static ProgressService NewService() => new(null!, TimeProvider.System);
+
+    [TestMethod]
+    public void CalculateBmi_70kgAt175cm_Is22Point9AndNormal()
     {
-        private readonly ProgressService _progressService = new ProgressService(null!);
+        var bmi = NewService().CalculateBmi(70m, 175m);
 
-        [TestMethod]
-        public void CalculateBmi_ValidWeightAndHeight_ReturnsExpectedBmi()
-        {
-            decimal weightKg = 70m;
-            decimal heightCm = 175m;
+        Assert.AreEqual(22.9m, bmi);
+        Assert.AreEqual("Normal", NewService().GetBmiCategory(bmi));
+    }
 
-            decimal bmi = _progressService.CalculateBmi(weightKg, heightCm);
+    [TestMethod]
+    public void CalculateBmi_MidpointRoundsAwayFromZero()
+    {
+        // 20.25 kg at 100 cm is exactly 20.25: away from zero gives 20.3 (banker's rounding would give 20.2).
+        Assert.AreEqual(20.3m, HealthMeasurement.CalculateBmi(20.25m, 100m));
+        Assert.AreEqual(20.3m, NewService().CalculateBmi(20.25m, 100m));
+    }
 
-            Assert.AreEqual(22.9m, bmi);
-        }
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(-5)]
+    public void CalculateBmi_HeightNotPositive_ReturnsZero(int heightCm)
+    {
+        Assert.AreEqual(0m, HealthMeasurement.CalculateBmi(70m, heightCm));
+        Assert.AreEqual(0m, NewService().CalculateBmi(70m, heightCm));
+    }
 
-        [TestMethod]
-        [DataRow(50.0, 170, 17.3, "Underweight")]
-        [DataRow(70.0, 175, 22.9, "Normal")]
-        [DataRow(80.0, 170, 27.7, "Overweight")]
-        [DataRow(95.0, 165, 34.9, "Obese")]
-        public void GetBmiCategory_BoundaryValues_ReturnsCorrectCategory(double weight, double height, double expectedBmi, string expectedCategory)
-        {
-            decimal bmi = _progressService.CalculateBmi((decimal)weight, (decimal)height);
-            string category = _progressService.GetBmiCategory(bmi);
+    [TestMethod]
+    [DataRow(18.4, "Underweight")]
+    [DataRow(18.5, "Normal")]
+    [DataRow(24.9, "Normal")]
+    [DataRow(25.0, "Overweight")]
+    [DataRow(29.9, "Overweight")]
+    [DataRow(30.0, "Obese")]
+    public void GetBmiCategory_Boundaries_ReturnExpectedCategory(double bmi, string expected)
+    {
+        Assert.AreEqual(expected, NewService().GetBmiCategory((decimal)bmi));
+    }
 
-            Assert.AreEqual((decimal)expectedBmi, bmi);
-            Assert.AreEqual(expectedCategory, category);
-        }
+    [TestMethod]
+    [DataRow(70.0, 175.0)]
+    [DataRow(50.0, 170.0)]
+    [DataRow(95.0, 165.0)]
+    public void MeasurementBmi_EqualsServiceCalculateBmi(double weight, double height)
+    {
+        var measurement = ValidMeasurement();
+        measurement.WeightKg = (decimal)weight;
+        measurement.HeightCm = (decimal)height;
 
-        [TestMethod]
-        public void GetWeightTrend_90DayRange_ExcludesOlderPoints()
-        {
-            string clientId = "client-test-id";
-            DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
-            
-            var measurements = new List<HealthMeasurement>
-            {
-                new HealthMeasurement { ClientId = clientId, MeasuredOn = today.AddDays(-100), WeightKg = 80m, HeightCm = 175m },
-                new HealthMeasurement { ClientId = clientId, MeasuredOn = today.AddDays(-60), WeightKg = 75m, HeightCm = 175m },
-                new HealthMeasurement { ClientId = clientId, MeasuredOn = today.AddDays(-5), WeightKg = 72m, HeightCm = 175m }
-            };
+        Assert.AreEqual(NewService().CalculateBmi(measurement.WeightKg, measurement.HeightCm), measurement.Bmi);
+        Assert.AreEqual(HealthMeasurement.CalculateBmi(measurement.WeightKg, measurement.HeightCm), measurement.Bmi);
+    }
 
-            var trendData = _progressService.FilterWeightTrend(measurements, 90);
-
-            Assert.HasCount(2, trendData);
-            Assert.IsTrue(trendData.All(m => m.MeasuredOn >= today.AddDays(-90)));
-        }
-
-        [TestMethod]
-        public void GetWeeklyCalories_SameWeekLogs_AggregatesCorrectly()
-        {
-            string clientId = "client-test-id";
-            DateOnly baseDate = new DateOnly(2026, 10, 1);
-
-            var workoutLogs = new List<WorkoutLog>
-            {
-                new WorkoutLog { ClientId = clientId, LogDate = baseDate, CaloriesBurned = 200, ExerciseName = "Running" },
-                new WorkoutLog { ClientId = clientId, LogDate = baseDate.AddDays(1), CaloriesBurned = 300, ExerciseName = "Cycling" }
-            };
-
-            var aggregated = _progressService.AggregateWeeklyCalories(workoutLogs);
-
-            Assert.HasCount(1, aggregated);
-            Assert.AreEqual(500, aggregated.First().TotalCaloriesBurned);
-        }
+    [TestMethod]
+    [DataRow(4, 3, "75%")]
+    [DataRow(8, 1, "13%")] // 12.5 rounds away from zero
+    [DataRow(4, 6, "100%")] // clamped
+    [DataRow(0, 3, "No plan")]
+    public void CalculateAdherenceString_RoundsClampsAndHandlesNoPlan(int scheduled, int logged, string expected)
+    {
+        Assert.AreEqual(expected, NewService().CalculateAdherenceString(scheduled, logged));
     }
 }
