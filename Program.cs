@@ -98,6 +98,8 @@ builder.Services.AddScoped<IAccessScopeService, AccessScopeService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAuditService, AuditService>();
 
+// Optional reminder email (REQ-FUNC-8.6): sends nothing while Smtp:Host is empty.
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<AppointmentService>();
 builder.Services.AddScoped<ProgressService>();
