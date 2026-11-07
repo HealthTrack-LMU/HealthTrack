@@ -52,6 +52,8 @@ public sealed class ControllerDependencyTests
 
         Assert.AreEqual(System.Net.HttpStatusCode.OK, response.StatusCode);
         Assert.DoesNotContain("Something went wrong", body);
+        // Only the real page has this; a "coming soon" stand-in route once shadowed ProgressController and hid a false green.
+        Assert.Contains("Weight &amp; BMI trend", body);
     }
 
     [TestMethod]
@@ -65,5 +67,8 @@ public sealed class ControllerDependencyTests
 
         Assert.AreEqual(System.Net.HttpStatusCode.OK, response.StatusCode);
         Assert.DoesNotContain("Something went wrong", body);
+
+        // KNOWN FALSE GREEN until Stage 4: ComingSoonController still owns /Reports, so this does not reach ReportsController.
+        // Remove that stand-in action, then assert a string only the real Reports view contains.
     }
 }
