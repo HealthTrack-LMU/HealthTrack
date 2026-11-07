@@ -55,15 +55,22 @@ public class AppointmentService(
             ReasonEnc = encryption.Encrypt(request.Reason.Trim())!,   // the reason is stored encrypted
             Status = AppointmentStatus.Pending
         };
+
+        // The request and the provider's alert are saved together: if the alert fails, nothing is kept.
+        await using var transaction = await context.Database.BeginTransactionAsync();
         context.Appointments.Add(appointment);
         await context.SaveChangesAsync();
 
-        // Tell the provider about the new request.
         var clientName = await NameOfAsync(clientId, "A client");
-        await notifications.AddAsync(request.ProviderId, NotificationType.Alert,
-            $"{clientName} requested an appointment on {localStart:dd MMM yyyy} at {localStart:HH:mm}.",
-            relatedType: "Appointment", relatedId: appointment.Id);
+        if (await notifications.AddAsync(request.ProviderId, NotificationType.Alert,
+                $"{clientName} requested an appointment on {localStart:dd MMM yyyy} at {localStart:HH:mm}.",
+                relatedType: "Appointment", relatedId: appointment.Id) == AddResult.Failed)
+        {
+            context.Entry(appointment).State = EntityState.Detached;
+            return new RequestResult(null, "Your request could not be saved. Please try again.");
+        }
 
+        await transaction.CommitAsync();
         return new RequestResult(appointment, null);
     }
 
@@ -128,7 +135,7 @@ public class AppointmentService(
         var message = $"{clientName} cancelled their appointment on {local:dd MMM yyyy} at {local:HH:mm}.";
 
         appointment.Status = AppointmentStatus.Cancelled;
-        return await CommitAsync(clientId, "AppointmentCancelled", appointment.Id, appointment.ProviderId, message);
+        return await CommitAsync(clientId, "AppointmentCancelled", appointment.Id, appointment.ProviderId, message, clearReminders: true);
     }
 
     // The Client's own appointments, split into Upcoming and Past (REQ-FUNC-6.6).
@@ -199,7 +206,7 @@ public class AppointmentService(
         if (note is not null)
             appointment.ProviderNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
 
-        return await CommitAsync(providerId, "AppointmentUpdated", appointment.Id, appointment.ClientId, message);
+        return await CommitAsync(providerId, "AppointmentUpdated", appointment.Id, appointment.ClientId, message, clearReminders: true);
     }
 
     // True if the provider already has an Approved appointment that overlaps start to end.
@@ -237,7 +244,9 @@ public class AppointmentService(
         appointment.Status = to;
         if (!string.IsNullOrWhiteSpace(note)) appointment.ProviderNote = note.Trim();
 
-        return await CommitAsync(providerId, action, appointment.Id, appointment.ClientId, message);
+        // A cancelled or completed appointment keeps no reminders.
+        return await CommitAsync(providerId, action, appointment.Id, appointment.ClientId, message,
+            clearReminders: to is AppointmentStatus.Cancelled or AppointmentStatus.Completed);
     }
 
     // The appointment, only if it belongs to this provider. A missing one and someone else's look the same.
@@ -246,9 +255,9 @@ public class AppointmentService(
 
     // Saves the change, the notification and the audit entry in ONE transaction (REQ-FUNC-8.2).
     // userId is whoever made the change. notifyUserId is the other party, who gets the message.
-    // If the notification or the audit write fails, the change is undone and the user is told.
+    // If the notification, the reminder clean-up or the audit write fails, the change is undone and the user is told.
     private async Task<TransitionResult> CommitAsync(
-        string userId, string action, int appointmentId, string notifyUserId, string message)
+        string userId, string action, int appointmentId, string notifyUserId, string message, bool clearReminders = false)
     {
         await using var transaction = await context.Database.BeginTransactionAsync();
         await context.SaveChangesAsync();
@@ -259,6 +268,20 @@ public class AppointmentService(
                 relatedType: "Appointment", relatedId: appointmentId) == AddResult.Failed)
             return new TransitionResult(TransitionOutcome.InvalidChange,
                 "The change could not be saved. Please try again.");
+
+        // Moved, cancelled or completed: the old reminders go in the same transaction (REQ-FUNC-8.1, 8.3).
+        if (clearReminders)
+        {
+            try
+            {
+                await notifications.ClearAppointmentRemindersAsync(appointmentId);
+            }
+            catch (DbUpdateException)
+            {
+                return new TransitionResult(TransitionOutcome.InvalidChange,
+                    "The change could not be saved. Please try again.");
+            }
+        }
 
         await audit.LogAsync(userId, action, $"Appointment {appointmentId}");
         await transaction.CommitAsync();
