@@ -1,11 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace HealthTrack.ViewModels;
 
 // Form model for adding and editing a workout log (REQ-FUNC-5.5).
 public class WorkoutLogViewModel
 {
-    public int Id { get; set; }
+    [BindNever] public int Id { get; set; }   // comes from the route, never from the form
 
     // Date cannot be in the future. Defaults to today.
     [Required(ErrorMessage = "Please choose the workout date.")]
