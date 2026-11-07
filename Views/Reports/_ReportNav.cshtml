@@ -1,22 +1,29 @@
 @model HealthTrack.ViewModels.ReportPeriod
-@* Report tabs (by role) and the date filter. The current tab is passed in ViewData["ReportTab"]. *@
+@* Report tabs (by role), the date filter and the CSV link. ViewData["ReportTab"] names the current tab; ViewData["ReportCanExport"] is true when there is something to export. *@
 @{
     var tab = ViewData["ReportTab"] as string ?? "";
+    var canExport = ViewData["ReportCanExport"] is true;
     var isTrainer = User.IsInRole(AppRoles.Trainer);
     var isAdmin = User.IsInRole(AppRoles.Administrator);
     var from = Model.From.ToString("yyyy-MM-dd");
     var to = Model.To.ToString("yyyy-MM-dd");
+    var exportAction = tab switch
+    {
+        "Performance" => "ExportPerformanceCsv",
+        "Engagement" => "ExportEngagementCsv",
+        _ => "ExportRoutinesCsv"
+    };
 }
 
 <nav class="report-tabs" aria-label="Reports">
     @if (isTrainer)
     {
-        <a class="btn btn-sm @(tab == "Performance" ? "btn-primary" : "btn-secondary")" asp-action="Performance" asp-route-from="@from" asp-route-to="@to">Client performance</a>
+        <a class="@(tab == "Performance" ? "active" : null)" aria-current="@(tab == "Performance" ? "page" : null)" asp-action="Performance" asp-route-from="@from" asp-route-to="@to">Client performance</a>
     }
-    <a class="btn btn-sm @(tab == "Routines" ? "btn-primary" : "btn-secondary")" asp-action="Routines" asp-route-from="@from" asp-route-to="@to">Popular routines</a>
+    <a class="@(tab == "Routines" ? "active" : null)" aria-current="@(tab == "Routines" ? "page" : null)" asp-action="Routines" asp-route-from="@from" asp-route-to="@to">Popular routines</a>
     @if (isAdmin)
     {
-        <a class="btn btn-sm @(tab == "Engagement" ? "btn-primary" : "btn-secondary")" asp-action="Engagement" asp-route-from="@from" asp-route-to="@to">Engagement</a>
+        <a class="@(tab == "Engagement" ? "active" : null)" aria-current="@(tab == "Engagement" ? "page" : null)" asp-action="Engagement" asp-route-from="@from" asp-route-to="@to">Engagement</a>
     }
 </nav>
 
@@ -24,8 +31,8 @@
     <label>From <input type="date" name="from" value="@from" /></label>
     <label>To <input type="date" name="to" value="@to" /></label>
     <button type="submit" class="btn btn-secondary btn-sm">Filter</button>
-    @if (tab == "Performance")
+    @if (canExport)
     {
-        <a class="btn btn-secondary btn-sm" asp-action="ExportCsv" asp-route-from="@from" asp-route-to="@to">Export CSV</a>
+        <a class="btn btn-secondary btn-sm report-export" asp-action="@exportAction" asp-route-from="@from" asp-route-to="@to">Export CSV</a>
     }
 </form>
