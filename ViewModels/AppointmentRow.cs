@@ -10,7 +10,8 @@ public record AppointmentRow(
     int DurationMinutes,
     string Reason,
     AppointmentStatus Status,
-    string? ProviderNote);
+    string? ProviderNote,
+    bool CanComplete);
 
 // The Trainer's two lists: Pending requests and the agenda of Approved appointments.
 public record ProviderAppointmentLists(
