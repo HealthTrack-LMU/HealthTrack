@@ -2,9 +2,11 @@
 @{
     ViewData["Title"] = "Client performance";
     ViewData["ReportTab"] = "Performance";
+    ViewData["ReportCanExport"] = Model.Error is null && Model.HasClients;
 }
 
 <partial name="_PageStyles" />
+<link rel="stylesheet" href="~/css/reports.css" asp-append-version="true" />
 
 <div class="page-head">
     <div>
@@ -19,12 +21,17 @@
 {
     <div class="alert alert-danger" role="alert">@Model.Error</div>
 }
-else if (Model.Rows.Count == 0)
+else if (!Model.HasClients)
 {
     <p class="muted">No clients are assigned to you yet.</p>
 }
 else
 {
+    @if (!Model.HasActivity)
+    {
+        <p class="muted">No workouts, measurements or plans were recorded for your clients in this period.</p>
+    }
+
     <div class="table-wrap">
         <table class="data-table">
             <thead>
