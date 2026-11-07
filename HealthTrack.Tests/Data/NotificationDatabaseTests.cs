@@ -113,7 +113,7 @@ public sealed class NotificationDatabaseTests
     {
         var client = AddUser("remclient");
         var provider = AddUser("remprovider");
-        var today = DateOnly.FromDateTime(now);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, TimeZoneInfo.Local));   // the generator uses the local date
         using var context = NewContext();
         var appointment = new Appointment
         {
