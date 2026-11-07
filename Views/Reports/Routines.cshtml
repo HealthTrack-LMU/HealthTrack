@@ -1,85 +1,63 @@
-@model IEnumerable<HealthTrack.Services.ClientPerformanceDto>
-
+@model RoutinesReportViewModel
 @{
-    ViewData["Title"] = "Reports";
+    ViewData["Title"] = "Popular routines";
+    ViewData["ReportTab"] = "Routines";
 }
 
-<div class="container-fluid mt-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h2>Reports</h2>
-            <p class="text-muted">Filter by period and export when you need a copy[cite: 57].</p>
-        </div>
-        <form method="get" class="form-inline" id="reportFilterForm">
-            <input type="date" name="startDate" id="startDate" value="@ViewBag.StartDate" class="form-control mr-2" />
-            <input type="date" name="endDate" id="endDate" value="@ViewBag.EndDate" class="form-control mr-2" />
-            <button type="submit" class="btn btn-outline-primary mr-2">Filter</button>
-            <a href="#" id="exportBtn" class="btn btn-outline-secondary">Export CSV</a>
-        </form>
-    </div>
+<partial name="_PageStyles" />
 
-    <ul class="nav nav-tabs mb-4">
-        <li class="nav-item">
-            <a class="nav-link active font-weight-bold" href="#">Client performance</a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link text-muted" href="/Reports?tab=routines">Popular routines</a>
-        </li>
-        @if (ViewBag.IsAdmin == true)
-        {
-            <li class="nav-item">
-                <a class="nav-link text-muted" href="/Reports?tab=engagement">Engagement statistics</a>
-            </li>
-        }
-    </ul>
-
-    <div class="card shadow-sm">
-        <div class="table-responsive">
-            <table class="table table-hover mb-0">
-                <thead class="thead-light">
-                    <tr>
-                        <th>CLIENT</th>
-                        <th>ADHERENCE</th>
-                        <th>WEIGHT CHANGE</th>
-                        <th>WORKOUTS</th>
-                        <th>CALORIES BURNED</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (!Model.Any())
-                    {
-                        <tr>
-                            <td colspan="5" class="text-center text-muted py-4">
-                                No performance records found for the selected date range[cite: 23].
-                            </td>
-                        </tr>
-                    }
-                    else
-                    {
-                        foreach (var item in Model)
-                        {
-                            <tr>
-                                <td class="font-weight-bold">@item.ClientName</td>
-                                <td>@item.Adherence</td>
-                                <td>@item.WeightChange</td>
-                                <td>@item.WorkoutsCount</td>
-                                <td>@item.CaloriesBurned.ToString("N0")</td>
-                            </tr>
-                        }
-                    }
-                </tbody>
-            </table>
-        </div>
+<div class="page-head">
+    <div>
+        <h2>Popular routines</h2>
+        <p class="muted">The most logged exercises and the plan types in use for the period.</p>
     </div>
 </div>
 
-@section Scripts {
-    <script>
-        document.getElementById('exportBtn').addEventListener('click', function (e) {
-            e.preventDefault();
-            let start = document.getElementById('startDate').value;
-            let end = document.getElementById('endDate').value;
-            window.location.href = `/Reports/ExportCsv?startDate=${start}&endDate=${end}`;
-        });
-    </script>
+<partial name="_ReportNav" model="Model.Period" />
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Model.Error</div>
+}
+else
+{
+    <h3 class="report-subtitle">Most logged exercises</h3>
+    @if (Model.Report.Exercises.Count == 0)
+    {
+        <p class="muted">No workouts logged in this period.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Exercise</th><th>Times logged</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Report.Exercises)
+                {
+                    <tr><td>@item.ExerciseName</td><td>@item.Count</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h3 class="report-subtitle">Plans in use</h3>
+    @if (Model.Report.PlanTypes.Count == 0)
+    {
+        <p class="muted">No plans cover this period.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Plan type</th><th>Plans</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Report.PlanTypes)
+                {
+                    <tr><td>@item.PlanType</td><td>@item.Count</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
 }
