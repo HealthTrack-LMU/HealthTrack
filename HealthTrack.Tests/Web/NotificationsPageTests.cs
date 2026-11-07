@@ -192,6 +192,36 @@ public sealed partial class NotificationsPageTests
         Assert.HasCount(1, BellAnchor().Matches(manyHtml));
         Assert.AreEqual("99+", WebUtility.HtmlDecode(Badge().Match(manyHtml).Groups[1].Value));
     }
+
+    // "Mark all as read" depends on ALL unread rows, not only the ones on the current page.
+    [TestMethod]
+    public async Task GivenOnlyAnOlderPageHasUnread_WhenPageOneOpens_ThenMarkAllShowsAndIsGoneAfterwards()
+    {
+        using var factory = new HealthTrackFactory();
+        var a = await factory.CreateUserAsync("np-markall@test.local", "Str0ng!Pass", AppRoles.Client);
+        var rows = Enumerable.Range(0, 12).Select(i => ($"msg{i}", i != 11, i)).ToArray();   // only the oldest (page 2) is unread
+        await SeedAsync(factory, a, rows);
+        using var client = ClientFor(factory, a);
+
+        var before = await PageAsync(client, "/Notifications?page=1");
+        await FormHelper.PostFormAsync(client, "/Notifications", "/Notifications/MarkAllRead", []);
+        var after = await PageAsync(client, "/Notifications?page=1");
+
+        StringAssert.Contains(before, "Mark all as read");
+        Assert.IsTrue((await RowsAsync(factory, a)).All(n => n.IsRead));
+        Assert.DoesNotContain("Mark all as read", after);
+    }
+
+    [TestMethod]
+    public async Task GivenNoUnreadAnywhere_WhenThePageOpens_ThenMarkAllIsNotShown()
+    {
+        using var factory = new HealthTrackFactory();
+        var a = await factory.CreateUserAsync("np-markall0@test.local", "Str0ng!Pass", AppRoles.Client);
+        await SeedAsync(factory, a, ("read", true, 1));
+        using var client = ClientFor(factory, a);
+
+        Assert.DoesNotContain("Mark all as read", await PageAsync(client, "/Notifications"));
+    }
 }
 
 // 9 and 10: the bell never breaks a page, and the controller keeps to the layering (REQ-NF-RELY-5.2).
