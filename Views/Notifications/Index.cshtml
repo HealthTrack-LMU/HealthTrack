@@ -1,46 +1,63 @@
-@model IEnumerable<HealthTrack.Models.Notification>
-
+@using HealthTrack.Models
+@model HealthTrack.ViewModels.NotificationListViewModel
 @{
     ViewData["Title"] = "Notifications";
+    ViewData["Page"] = Model.Page;
+    ViewData["Pages"] = Model.Pages;
+
+    // The type is also written as hidden text, so it is not shown by the icon alone.
+    static string TypeName(NotificationType type) => type switch
+    {
+        NotificationType.WorkoutReminder => "Workout reminder",
+        NotificationType.MealReminder => "Meal reminder",
+        NotificationType.AppointmentReminder => "Appointment reminder",
+        _ => "Alert"
+    };
 }
 
-<div class="container mt-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Notifications</h2>
-        @if (Model.Any(n => !n.IsRead))
-        {
-            <form asp-action="MarkAllRead" method="post">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="btn btn-outline-primary btn-sm">Mark All as Read</button>
-            </form>
-        }
-    </div>
+<partial name="_PageStyles" />
+<partial name="_StatusMessages" />
 
-    @if (!Model.Any())
+<div class="page-head page-head-row">
+    <div>
+        <h2>Notifications</h2>
+        <p class="muted">Reminders and alerts, newest first.</p>
+    </div>
+    @if (Model.Items.Any(n => !n.IsRead))
     {
-        <div class="alert alert-info">You have no notifications.</div>
+        <form asp-action="MarkAllRead" asp-route-page="@Model.Page" method="post">
+            <button type="submit" class="btn btn-secondary">Mark all as read</button>
+        </form>
     }
-    else
-    {
-        <div class="list-group">
-            @foreach (var item in Model)
+</div>
+
+@if (Model.Items.Count == 0)
+{
+    <p class="muted">You have no notifications.</p>
+}
+else
+{
+    <div class="card" style="padding:0">
+        <div class="notif-list" style="max-height:none">
+            @foreach (var n in Model.Items)
             {
-                <div class="list-group-item list-group-item-action d-flex justify-content-between align-items-center @(item.IsRead ? "" : "list-group-item-light fw-bold")">
-                    <div>
-                        <p class="mb-1">@item.Message</p>
-                        <small class="text-muted">@item.CreatedAt.ToLocalTime().ToString("g")</small>
+                var local = DateTime.SpecifyKind(n.CreatedAt, DateTimeKind.Utc).ToLocalTime();
+                <div class="notif-item@(n.IsRead ? "" : " unread")">
+                    <span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/></svg></span>
+                    <div class="txt">
+                        <span class="visually-hidden">@TypeName(n.Type): </span>@n.Message
+                        <div class="time"><time datetime="@n.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ssZ")">@local.ToString("dd MMM yyyy, HH:mm")</time></div>
                     </div>
-                    <div>
-                        @if (!item.IsRead)
-                        {
-                            <form asp-action="MarkRead" asp-route-id="@item.Id" method="post" class="d-inline">
-                                @Html.AntiForgeryToken()
-                                <button type="submit" class="btn btn-sm btn-outline-secondary">Mark as Read</button>
-                            </form>
-                        }
-                    </div>
+                    @if (!n.IsRead)
+                    {
+                        <form asp-action="MarkRead" asp-route-id="@n.Id" asp-route-page="@Model.Page" method="post" class="ms-auto">
+                            <button type="submit" class="btn btn-sm btn-ghost">Mark as read</button>
+                        </form>
+                    }
                 </div>
             }
         </div>
-    }
-</div>
+    </div>
+}
+
+<partial name="_LogPager" />
