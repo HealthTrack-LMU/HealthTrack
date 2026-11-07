@@ -2,6 +2,10 @@
 @model List<WorkoutLog>
 @{
     ViewData["Title"] = "My logs";
+    // The current filter and page, carried by Edit and Delete so the user comes back to the same list.
+    var fromText = (ViewData["From"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var toText = (ViewData["To"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var pageNo = ViewData["Page"] as int?;
 }
 
 <partial name="_PageStyles" />
@@ -40,9 +44,9 @@ else
                     <td>@l.DurationMinutes min</td>
                     <td>@l.CaloriesBurned kcal</td>
                     <td class="text-end text-nowrap">
-                        <a class="btn btn-sm btn-ghost" asp-action="Edit" asp-route-id="@l.Id">Edit</a>
+                        <a class="btn btn-sm btn-ghost" asp-action="Edit" asp-route-id="@l.Id" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo">Edit</a>
                         @* data-confirm makes forms-helpers.js ask OK / Cancel before the delete is sent *@
-                        <form asp-action="Delete" asp-route-id="@l.Id" method="post" class="d-inline"
+                        <form asp-action="Delete" asp-route-id="@l.Id" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo" method="post" class="d-inline"
                               data-confirm="Delete the workout '@l.ExerciseName' on @l.LogDate.ToString("dd MMM yyyy")?">
                             <button type="submit" class="btn btn-sm btn-ghost">Delete</button>
                         </form>
