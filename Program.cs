@@ -15,6 +15,8 @@ builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
     options.Filters.Add(new ResponseCacheAttribute { NoStore = true, Location = ResponseCacheLocation.None });
+    // Due reminders are created once per request for signed-in users (REQ-FUNC-8.1).
+    options.Filters.Add<ReminderActionFilter>();
 });
 
 // The anti-forgery cookie follows the same rules as the auth cookie (REQ-NF-SEC-3.2, 3.6).
