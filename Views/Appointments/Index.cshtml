@@ -11,12 +11,22 @@
     var isClient = User.IsInRole(AppRoles.Client);
     var conflict = TempData["Conflict"] as string;
     var error = TempData["Error"] as string;
+
+    // Status badge: the shared pill classes from plans-logs.css.
+    string Pill(AppointmentStatus status) => status switch
+    {
+        AppointmentStatus.Pending => "pill-warning",
+        AppointmentStatus.Approved => "pill-success",
+        AppointmentStatus.Rejected => "pill-danger",
+        AppointmentStatus.Cancelled => "pill-muted",
+        _ => "pill-info"
+    };
 }
 
 <partial name="_PageStyles" />
 <partial name="_StatusMessages" />
 
-@* Small styles for the tables, cards, tabs, status pills and the red banner *@
+@* Small styles for the tables, cards, tabs and the red banner (status pills are the shared pill classes) *@
 <style>
     .apt-banner { display: flex; gap: .75rem; align-items: flex-start; padding: .9rem 1rem; margin-bottom: 1rem;
                   border-radius: 10px; background: #fdecec; border: 1px solid #f5b5b5; color: #8a1c1c; }
@@ -39,12 +49,7 @@
     .apt-tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
     .apt-tab { border: 1px solid #e5e7eb; background: #fff; color: #374151; padding: .45rem 1rem; border-radius: 999px; cursor: pointer; font: inherit; }
     .apt-tab.active { background: #111; border-color: #111; color: #fff; }
-    .apt-pill { display: inline-block; padding: .15rem .6rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
-    .apt-pill.pending { background: #fff4d6; color: #8a6100; }
-    .apt-pill.approved { background: #dcf5e4; color: #176b3a; }
-    .apt-pill.rejected { background: #fdecec; color: #8a1c1c; }
-    .apt-pill.cancelled { background: #eceef1; color: #4b5563; }
-    .apt-pill.completed { background: #e0ecff; color: #1d4ed8; }
+    .apt-note { color: #6b7280; font-size: .85rem; margin-top: .2rem; }
 </style>
 
 @* Heading and button match the prototype's Appointments page *@
@@ -98,10 +103,16 @@
                     @foreach (var row in lists.Upcoming)
                     {
                         <tr>
-                            <td>@row.ProviderName</td>
+                            <td>
+                                @row.ProviderName
+                                @if (!string.IsNullOrEmpty(row.ProviderNote))
+                                {
+                                    <div class="apt-note">Note from provider: @row.ProviderNote</div>
+                                }
+                            </td>
                             <td>@row.StartLocal.ToString("ddd dd MMM yyyy, HH:mm")</td>
                             <td>@row.DurationMinutes min</td>
-                            <td><span class="apt-pill @row.Status.ToString().ToLower()">@row.Status</span></td>
+                            <td><span class="pill @Pill(row.Status)">@row.Status</span></td>
                             <td>
                                 @if (row.CanCancel)
                                 {
@@ -130,10 +141,16 @@
                     @foreach (var row in lists.Past)
                     {
                         <tr>
-                            <td>@row.ProviderName</td>
+                            <td>
+                                @row.ProviderName
+                                @if (!string.IsNullOrEmpty(row.ProviderNote))
+                                {
+                                    <div class="apt-note">Note from provider: @row.ProviderNote</div>
+                                }
+                            </td>
                             <td>@row.StartLocal.ToString("ddd dd MMM yyyy, HH:mm")</td>
                             <td>@row.DurationMinutes min</td>
-                            <td><span class="apt-pill @row.Status.ToString().ToLower()">@row.Status</span></td>
+                            <td><span class="pill @Pill(row.Status)">@row.Status</span></td>
                         </tr>
                     }
                 </tbody>
@@ -187,7 +204,7 @@ else if (!isClient)
         {
             <table class="apt-table">
                 <thead>
-                    <tr><th>Client</th><th>Requested</th><th>Duration</th><th>Reason</th><th></th></tr>
+                    <tr><th>Client</th><th>Requested</th><th>Duration</th><th>Reason</th><th>Status</th><th></th></tr>
                 </thead>
                 <tbody>
                     @foreach (var row in pending)
@@ -197,16 +214,14 @@ else if (!isClient)
                             <td>@row.StartLocal.ToString("ddd dd MMM, HH:mm")</td>
                             <td>@row.DurationMinutes min</td>
                             <td>@row.Reason</td>
+                            <td><span class="pill @Pill(row.Status)">@row.Status</span></td>
                             <td>
                                 <div class="apt-actions">
                                     <form asp-action="Approve" method="post">
                                         <input type="hidden" name="id" value="@row.Id" />
                                         <button type="submit" class="btn btn-primary">Approve</button>
                                     </form>
-                                    <form asp-action="Reject" method="post">
-                                        <input type="hidden" name="id" value="@row.Id" />
-                                        <button type="submit" class="btn btn-ghost">Reject</button>
-                                    </form>
+                                    <button type="button" class="btn btn-ghost" data-dialog-open="reject-dialog" data-reject-id="@row.Id">Reject</button>
                                 </div>
                             </td>
                         </tr>
@@ -216,7 +231,7 @@ else if (!isClient)
         }
     </section>
 
-    @* Agenda: Approved appointments that have not ended. The provider can move or cancel them. *@
+    @* Agenda: Approved appointments. One that has ended stays until it is marked Completed. *@
     <section class="apt-section">
         <h3>Your agenda <span class="apt-count">(@agenda.Count)</span></h3>
         @if (agenda.Count == 0)
@@ -234,12 +249,17 @@ else if (!isClient)
                         </div>
                         <div class="who">@row.ClientName</div>
                         <div class="why">@row.Reason</div>
+                        <div class="mb-2"><span class="pill @Pill(row.Status)">@row.Status</span></div>
                         <div class="apt-actions">
+                            @if (row.CanComplete)
+                            {
+                                <form asp-action="Complete" method="post">
+                                    <input type="hidden" name="id" value="@row.Id" />
+                                    <button type="submit" class="btn btn-primary">Mark completed</button>
+                                </form>
+                            }
                             <button type="button" class="btn btn-ghost" data-dialog-open="update-dialog-@row.Id">Update</button>
-                            <form asp-action="Cancel" method="post">
-                                <input type="hidden" name="id" value="@row.Id" />
-                                <button type="submit" class="btn btn-ghost">Cancel</button>
-                            </form>
+                            <button type="button" class="btn btn-ghost" data-dialog-open="provider-cancel-dialog" data-provider-cancel-id="@row.Id">Cancel</button>
                         </div>
                     </div>
 
@@ -279,6 +299,52 @@ else if (!isClient)
             </div>
         }
     </section>
+
+    @* One shared Reject dialog (optional note, then confirm). Built only when there is a request to reject. *@
+    @if (pending.Count > 0)
+    {
+        <dialog id="reject-dialog" class="app-dialog">
+            <form asp-action="Reject" method="post">
+                <input type="hidden" name="id" id="reject-id" value="" />
+                <div class="app-dialog-head">
+                    <h3>Reject this request?</h3>
+                    <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+                </div>
+                <div class="app-dialog-body">
+                    <p>The client will be notified.</p>
+                    <label class="form-label" for="reject-note">Note for the client (optional)</label>
+                    <textarea id="reject-note" name="note" class="form-control" rows="3" maxlength="500"></textarea>
+                </div>
+                <div class="app-dialog-foot">
+                    <button type="button" class="btn btn-ghost" data-dialog-close>Keep it</button>
+                    <button type="submit" class="btn btn-primary">Yes, reject request</button>
+                </div>
+            </form>
+        </dialog>
+    }
+
+    @* One shared provider Cancel dialog. Built only when the agenda has an appointment to cancel. *@
+    @if (agenda.Count > 0)
+    {
+        <dialog id="provider-cancel-dialog" class="app-dialog">
+            <form asp-action="Cancel" method="post">
+                <input type="hidden" name="id" id="provider-cancel-id" value="" />
+                <div class="app-dialog-head">
+                    <h3>Cancel this appointment?</h3>
+                    <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+                </div>
+                <div class="app-dialog-body">
+                    <p>This cannot be undone. The client will be notified.</p>
+                    <label class="form-label" for="provider-cancel-note">Note for the client (optional)</label>
+                    <textarea id="provider-cancel-note" name="note" class="form-control" rows="3" maxlength="500"></textarea>
+                </div>
+                <div class="app-dialog-foot">
+                    <button type="button" class="btn btn-ghost" data-dialog-close>Keep it</button>
+                    <button type="submit" class="btn btn-primary">Yes, cancel appointment</button>
+                </div>
+            </form>
+        </dialog>
+    }
 }
 
 @if (isClient)
@@ -291,36 +357,7 @@ else if (!isClient)
                 <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
             </div>
             <div class="app-dialog-body">
-                <div class="app-dialog-grid">
-                    <div class="full">
-                        <label class="form-label" for="ap-provider">Provider</label>
-                        <select id="ap-provider" name="ProviderId" asp-items="providers" class="form-control">
-                            <option value="">Choose a provider</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="form-label" for="ap-date">Date</label>
-                        <input id="ap-date" name="Date" type="date" class="form-control"
-                               value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="ap-time">Time</label>
-                        <input id="ap-time" name="Time" type="time" class="form-control" value="10:00" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="ap-duration">Duration</label>
-                        <select id="ap-duration" name="DurationMinutes" class="form-control">
-                            <option value="30">30 minutes</option>
-                            <option value="45" selected>45 minutes</option>
-                            <option value="60">60 minutes</option>
-                        </select>
-                    </div>
-                    <div class="full">
-                        <label class="form-label" for="ap-reason">Reason</label>
-                        <textarea id="ap-reason" name="Reason" class="form-control" rows="3" maxlength="500"
-                                  placeholder="What would you like to discuss?"></textarea>
-                    </div>
-                </div>
+                <partial name="_RequestForm" model="new AppointmentRequestViewModel { Date = DateOnly.FromDateTime(DateTime.Today.AddDays(1)), Time = new TimeOnly(10, 0), DurationMinutes = 45 }" />
             </div>
             <div class="app-dialog-foot">
                 <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
