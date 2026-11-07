@@ -203,4 +203,29 @@ public sealed class AppointmentRequestTests
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         Assert.AreEqual(0, await db.Appointments.CountAsync());
     }
+
+    // REQ-NF-RELY-5.4: the request and the provider's alert are saved together; if the alert fails, no appointment is kept.
+    [TestMethod]
+    public async Task GivenNotificationsAreBlocked_WhenClientRequests_ThenNoAppointmentIsKeptAndAFriendlyErrorIsShown()
+    {
+        using var f = new HealthTrackFactory();
+        var provider = await f.CreateUserAsync("ar-p9@test.local", "Str0ng!Pass", AppRoles.Trainer);
+        var clientId = await f.CreateUserAsync("ar-c9@test.local", "Str0ng!Pass", AppRoles.Client);
+        using (var scope = f.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlRawAsync(
+                "ALTER TABLE [Notifications] WITH NOCHECK ADD CONSTRAINT [CK_Test_NoNotes] CHECK ([Id] < 0)");
+        }
+
+        using var http = As(f, clientId);
+
+        var response = await FormHelper.PostFormAsync(http, "/Appointments/Create", "/Appointments/Create", RequestForm(provider, Tomorrow));
+        var html = await response.Content.ReadAsStringAsync();
+
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        StringAssert.Contains(html, "could not be saved");
+        Assert.DoesNotContain("Exception", html);
+        using var verify = f.Services.CreateScope();
+        Assert.AreEqual(0, await verify.ServiceProvider.GetRequiredService<ApplicationDbContext>().Appointments.CountAsync(a => a.ClientId == clientId));
+    }
 }
