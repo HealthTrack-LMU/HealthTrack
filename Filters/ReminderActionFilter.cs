@@ -1,31 +1,30 @@
-using System;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc.Filters;
+using System.Security.Claims;
 using HealthTrack.Services;
-using Microsoft.AspNetCore.Identity;
-using HealthTrack.Models;
+using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace HealthTrack.Filters
 {
-    public class ReminderActionFilter : IAsyncActionFilter
+    // Generates due reminders once per request for a signed-in user (REQ-FUNC-8.1).
+    // A reminder failure is logged and never breaks the page.
+    public class ReminderActionFilter(
+        NotificationService notificationService,
+        TimeProvider timeProvider,
+        ILogger<ReminderActionFilter> logger) : IAsyncActionFilter
     {
-        private readonly NotificationService _notificationService;
-        private readonly UserManager<ApplicationUser> _userManager;
-
-        public ReminderActionFilter(NotificationService notificationService, UserManager<ApplicationUser> userManager)
-        {
-            _notificationService = notificationService;
-            _userManager = userManager;
-        }
-
         public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
         {
-            if (context.HttpContext.User.Identity?.IsAuthenticated == true)
+            var user = context.HttpContext.User;
+            var userId = user.Identity?.IsAuthenticated == true ? user.FindFirstValue(ClaimTypes.NameIdentifier) : null;
+
+            if (!string.IsNullOrEmpty(userId))
             {
-                var user = await _userManager.GetUserAsync(context.HttpContext.User);
-                if (user != null)
+                try
                 {
-                    await _notificationService.GenerateDueRemindersAsync(user.Id, DateTime.UtcNow);
+                    await notificationService.GenerateDueRemindersAsync(userId, timeProvider.GetUtcNow().UtcDateTime);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Reminder generation failed for user {UserId}.", userId);
                 }
             }
 
