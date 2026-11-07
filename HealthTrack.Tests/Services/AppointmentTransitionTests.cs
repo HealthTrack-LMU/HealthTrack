@@ -167,7 +167,8 @@ public sealed class AppointmentTransitionTests
     public async Task GivenApprovedAppointment_WhenCompleted_ThenItIsCompleted()
     {
         using var f = await AppointmentFixture.CreateAsync();
-        var id = await f.AddAsync(Slot(10), Slot(11), AppointmentStatus.Approved);
+        var start = DateTime.UtcNow.AddMinutes(-10);   // started, so it can be completed (D2)
+        var id = await f.AddAsync(start, start.AddMinutes(45), AppointmentStatus.Approved);
 
         var result = await f.Service.CompleteAsync(id, f.ProviderId);
 
@@ -220,7 +221,108 @@ public sealed class AppointmentTransitionTests
         Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
     }
 
-    
+    // ---- Complete timing (D2: the SRS is silent, so this is our rule: only after it has started) ----
+
+    [TestMethod]
+    public async Task GivenApprovedNotStarted_WhenCompleted_ThenItIsRefusedWithNoNotificationOrAudit()
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var id = await f.AddAsync(Slot(10), Slot(11), AppointmentStatus.Approved);
+
+        var result = await f.Service.CompleteAsync(id, f.ProviderId);
+
+        Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
+        Assert.AreEqual(AppointmentStatus.Approved, (await f.ReloadAsync(id)).Status);
+        Assert.IsFalse(await f.Db.Notifications.AnyAsync(n => n.RelatedId == id));
+        Assert.IsFalse(await f.Db.AuditLogs.AnyAsync(a => a.Action == "AppointmentCompleted"));
+    }
+
+    [TestMethod]
+    public async Task GivenApprovedStarted10MinutesAgo_WhenCompleted_ThenClientIsNotifiedAndAuditWritten()
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var start = DateTime.UtcNow.AddMinutes(-10);
+        var id = await f.AddAsync(start, start.AddMinutes(45), AppointmentStatus.Approved);
+
+        var result = await f.Service.CompleteAsync(id, f.ProviderId);
+
+        Assert.AreEqual(TransitionOutcome.Done, result.Outcome);
+        Assert.AreEqual(AppointmentStatus.Completed, (await f.ReloadAsync(id)).Status);
+        Assert.IsTrue(await f.Db.Notifications.AnyAsync(n => n.UserId == f.ClientId && n.RelatedId == id));
+        Assert.IsTrue(await f.Db.AuditLogs.AnyAsync(a => a.Action == "AppointmentCompleted" && a.Detail == $"Appointment {id}"));
+    }
+
+    [TestMethod]
+    public async Task GivenPendingAppointment_WhenCompleted_ThenItIsRefused()
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var start = DateTime.UtcNow.AddMinutes(-10);
+        var id = await f.AddAsync(start, start.AddMinutes(45), AppointmentStatus.Pending);
+
+        var result = await f.Service.CompleteAsync(id, f.ProviderId);
+
+        Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
+        Assert.AreEqual(AppointmentStatus.Pending, (await f.ReloadAsync(id)).Status);
+    }
+
+    // ---- Note length (ProviderNote is nvarchar(500)) ----
+
+    [TestMethod]
+    public async Task GivenNoteOf501Characters_WhenRejectedCancelledOrUpdated_ThenItIsRefusedAndNothingChanges()
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var tooLong = new string('x', 501);
+        var pending = await f.AddAsync(Slot(10), Slot(11), AppointmentStatus.Pending);
+        var approved = await f.AddAsync(Slot(14), Slot(15), AppointmentStatus.Approved);
+
+        var reject = await f.Service.RejectAsync(pending, f.ProviderId, tooLong);
+        var cancel = await f.Service.CancelAsync(approved, f.ProviderId, tooLong);
+        var update = await f.Service.UpdateAsync(approved, f.ProviderId, Tomorrow, new TimeOnly(16, 0), tooLong);
+
+        foreach (var r in new[] { reject, cancel, update })
+            Assert.AreEqual(TransitionOutcome.InvalidChange, r.Outcome);
+        Assert.AreEqual(AppointmentStatus.Pending, (await f.ReloadAsync(pending)).Status);
+        var saved = await f.ReloadAsync(approved);
+        Assert.AreEqual(AppointmentStatus.Approved, saved.Status);
+        Assert.AreEqual(Slot(14), saved.StartUtc);
+        Assert.IsNull(saved.ProviderNote);
+        Assert.IsFalse(await f.Db.Notifications.AnyAsync());
+    }
+
+    [TestMethod]
+    public async Task GivenNoteOf500Characters_WhenRejectedCancelledOrUpdated_ThenItIsAccepted()
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var note = new string('x', 500);
+        var pending = await f.AddAsync(Slot(10), Slot(11), AppointmentStatus.Pending);
+        var other = await f.AddAsync(Slot(12), Slot(13), AppointmentStatus.Pending);
+        var approved = await f.AddAsync(Slot(14), Slot(15), AppointmentStatus.Approved);
+
+        Assert.AreEqual(TransitionOutcome.Done, (await f.Service.RejectAsync(pending, f.ProviderId, note)).Outcome);
+        Assert.AreEqual(TransitionOutcome.Done, (await f.Service.CancelAsync(other, f.ProviderId, note)).Outcome);
+        Assert.AreEqual(TransitionOutcome.Done,
+            (await f.Service.UpdateAsync(approved, f.ProviderId, Tomorrow, new TimeOnly(16, 0), note)).Outcome);
+    }
+
+    // ---- Database failure ----
+
+    // A database error while saving gives a friendly result, not an exception, and the change is not kept.
+    // The failure is made with a CHECK constraint (same idea as the notification-failure tests).
+    [TestMethod]
+    public async Task GivenDatabaseRefusesTheSave_WhenProviderRejects_ThenAFriendlyResultIsReturned()
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var id = await f.AddAsync(Slot(10), Slot(11), AppointmentStatus.Pending);
+        await f.Db.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE [Appointments] ADD CONSTRAINT [CK_Test_NoBoom] CHECK ([ProviderNote] IS NULL OR [ProviderNote] <> N'boom')");
+
+        var result = await f.Service.RejectAsync(id, f.ProviderId, "boom");
+
+        Assert.AreEqual(TransitionOutcome.InvalidChange, result.Outcome);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(result.Message));
+        Assert.AreEqual(AppointmentStatus.Pending, (await f.ReloadAsync(id)).Status);
+    }
+
     // ---- Audit ----
 
     // Every change writes an audit entry for the provider who made it.
