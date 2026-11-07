@@ -5,6 +5,10 @@
     // Id 0 means a new meal log, anything else means we are editing.
     var editing = Model.Id > 0;
     ViewData["Title"] = editing ? "Edit meal" : "Log a meal";
+    // The current filter and page, carried by Edit and Delete so the user comes back to the same list.
+    var fromText = (ViewData["From"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var toText = (ViewData["To"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var pageNo = ViewData["Page"] as int?;
 }
 
 <partial name="_PageStyles" />
@@ -13,7 +17,7 @@
     <div class="col-lg-7 log-form">
         <h2 class="h4 mb-3">@ViewData["Title"]</h2>
 
-        <form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@(editing ? Model.Id : null)" method="post" novalidate>
+        <form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@(editing ? Model.Id : null)" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo" method="post" novalidate>
             <div asp-validation-summary="ModelOnly" class="text-danger"></div>
 
             <div class="row">
@@ -26,6 +30,7 @@
                 <div class="col-md-6 mb-3">
                     <label asp-for="MealType" class="form-label"></label>
                     <select asp-for="MealType" asp-items="Html.GetEnumSelectList<MealType>()" class="form-control"></select>
+                    <span asp-validation-for="MealType" class="text-danger"></span>
                 </div>
             </div>
 
@@ -49,7 +54,7 @@
                 <span asp-validation-for="DietPlanItemId" class="text-danger"></span>
             </div>
             <button type="submit" class="btn btn-primary">Save log</button>
-            <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
+            <a class="btn btn-outline-secondary" asp-action="Index" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo">Cancel</a>
         </form>
     </div>
 </div>
