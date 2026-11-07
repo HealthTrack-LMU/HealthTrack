@@ -21,8 +21,8 @@ namespace HealthTrack.Services
         Failed      // the save failed for another reason (logged)
     }
 
-    /// <summary>One page of a user's notifications: the rows, the (clamped) page number and the page count.</summary>
-    public sealed record NotificationPage(IReadOnlyList<NotificationRow> Items, int Page, int Pages);
+    /// <summary>One page of a user's notifications: the rows, the (clamped) page number, the page count and the user's total unread count.</summary>
+    public sealed record NotificationPage(IReadOnlyList<NotificationRow> Items, int Page, int Pages, int UnreadCount);
 
     public class NotificationService
     {
@@ -244,7 +244,26 @@ namespace HealthTrack.Services
                 .Select(n => new NotificationRow(n.Id, n.Type, n.Message, n.IsRead, n.CreatedAt))
                 .ToListAsync();
 
-            return new NotificationPage(items, page, pages);
+            var unread = await _context.Notifications.AsNoTracking().CountAsync(n => n.UserId == userId && !n.IsRead);
+
+            return new NotificationPage(items, page, pages, unread);
+        }
+
+        // Removes the APPT- reminders of one appointment for everyone (client and provider) so new ones can follow its new
+        // time, or none stay after it ends. Alerts (no reminder key) are never touched. Does nothing if there are none.
+        public async Task ClearAppointmentRemindersAsync(int appointmentId)
+        {
+            var rows = await _context.Notifications
+                .Where(n => n.RelatedType == "Appointment" && n.RelatedId == appointmentId
+                    && n.ReminderKey != null && n.ReminderKey.StartsWith("APPT-"))
+                .ToListAsync();
+            if (rows.Count == 0)
+            {
+                return;
+            }
+
+            _context.Notifications.RemoveRange(rows);
+            await _context.SaveChangesAsync();
         }
 
         public async Task<int> UnreadCountAsync(string userId)
