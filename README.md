@@ -208,6 +208,24 @@ Details and the per-feature checklist are in [docs/security-checklist.md](docs/s
 - Pages are served `no-store`, so Back after logout cannot show health data.
 - Secrets are kept in user-secrets, not in committed files.
 
+## Notifications and reminders
+
+- Reminders are created when a signed-in user loads a page. There is no background job, so nothing is created while nobody is signed in.
+- Each user switches workout, meal and appointment reminders on or off under **Profile & settings** (`/Manage`, "Reminder settings"). A switched-off type creates nothing.
+- Alerts (appointment changes, new or updated plans) are created with the change itself and are always on.
+- Email copies of appointment reminders are optional and off while `Smtp:Host` is empty; only in-app notifications are created. To enable them, set the keys with user-secrets (placeholders shown, use your own values):
+
+  ```bash
+  dotnet user-secrets set "Smtp:Host" "<smtp-host>" --project HealthTrack.csproj
+  dotnet user-secrets set "Smtp:Port" "587" --project HealthTrack.csproj
+  dotnet user-secrets set "Smtp:User" "<smtp-user>" --project HealthTrack.csproj
+  dotnet user-secrets set "Smtp:Password" "<smtp-password>" --project HealthTrack.csproj
+  dotnet user-secrets set "Smtp:SenderEmail" "<from-address>" --project HealthTrack.csproj
+  dotnet user-secrets set "Smtp:EnableSsl" "true" --project HealthTrack.csproj
+  ```
+
+  A mail that cannot be sent never stops a page or the in-app reminder (SMTP timeout 5 seconds).
+
 ## Project structure
 
 | Folder               | Purpose                                                                            |
