@@ -71,4 +71,55 @@ public sealed class NotificationsWebTests
         Assert.HasCount(1, rows);
         Assert.AreEqual(NotificationType.AppointmentReminder, rows[0].Type);
     }
+
+    // SRS 3.8: reminders are made when a user LOADS a page. The POST that switches meals off creates none under the old setting.
+    [TestMethod]
+    public async Task GivenFirstRequestIsThePostThatSwitchesMealsOff_WhenThePagesLoad_ThenNoMealReminderButOthersAppear()
+    {
+        using var factory = new HealthTrackFactory();
+        var client = await factory.CreateUserAsync("note-post-c@test.local", "Str0ng!Pass", AppRoles.Client);
+        var trainer = await factory.CreateUserAsync("note-post-t@test.local", "Str0ng!Pass", AppRoles.Trainer);
+        using var http = ClientFor(factory, client);
+        var token = await FormHelper.GetTokenAsync(http, "/Manage");   // fetched before the user has any plan
+
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var encryption = scope.ServiceProvider.GetRequiredService<IEncryptionService>();
+            var diet = new DietPlan { ClientId = client, TrainerId = trainer, Title = "Cut", DailyCalorieTarget = 2000, StartDate = today.AddDays(-2), EndDate = today.AddDays(20) };
+            diet.Items.Add(new DietPlanItem { MealType = MealType.Lunch, Description = "Salad" });
+            var workout = new WorkoutPlan { ClientId = client, TrainerId = trainer, Title = "Legs", StartDate = today.AddDays(-2), EndDate = today.AddDays(20) };
+            workout.Items.Add(new WorkoutPlanItem { DayOfWeek = today.DayOfWeek, ExerciseName = "Squats" });
+            var start = DateTime.UtcNow.AddHours(23);
+            db.AddRange(diet, workout, new Appointment
+            {
+                ClientId = client, ProviderId = trainer, StartUtc = start, EndUtc = start.AddMinutes(45),
+                Status = AppointmentStatus.Approved, ReasonEnc = encryption.Encrypt("Check-in")
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var post = await http.PostAsync("/Manage/Reminders", new FormUrlEncodedContent(
+        [
+            new("WorkoutReminders", "true"), new("WorkoutReminders", "false"), new("MealReminders", "false"),
+            new("AppointmentReminders", "true"), new("AppointmentReminders", "false"), new("__RequestVerificationToken", token)
+        ]));
+        Assert.AreEqual(HttpStatusCode.Redirect, post.StatusCode);
+
+        async Task<List<string?>> KeysAsync()
+        {
+            using var s = factory.Services.CreateScope();
+            return await s.ServiceProvider.GetRequiredService<ApplicationDbContext>().Notifications.AsNoTracking()
+                .Where(n => n.UserId == client && n.ReminderKey != null).Select(n => n.ReminderKey).ToListAsync();
+        }
+
+        Assert.IsEmpty(await KeysAsync(), "The POST must not create reminders.");
+        await http.GetAsync("/Manage");
+
+        var keys = await KeysAsync();
+        Assert.IsFalse(keys.Any(k => k!.StartsWith("MEAL-")));
+        Assert.IsTrue(keys.Any(k => k!.StartsWith("WORKOUT-")));
+        Assert.IsTrue(keys.Any(k => k!.StartsWith("APPT-24-")));
+    }
 }
