@@ -1,43 +1,33 @@
-using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.Services;
 using HealthTrack.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Controllers;
 
 // Clients add, edit and delete their own meal logs (REQ-FUNC-5.7).
+// The rules and queries live in LogService; this controller only picks the response.
 [Authorize(Roles = AppRoles.Client)]
-public class MealLogsController(
-    ApplicationDbContext context,
-    IAccessScopeService scope) : Controller
+public class MealLogsController(LogService logs) : Controller
 {
-    // Only the logged in client's logs. Every action starts from this query.
-    private IQueryable<MealLog> Mine =>
-        scope.ScopeToCurrentUser(context.MealLogs, l => l.ClientId);
-
     // List of my meal logs, filtered by date range, newest first, 10 per page (REQ-FUNC-5.8).
     [HttpGet]
     public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, int page = 1)
     {
-        var query = Mine.AsNoTracking();
-        if (from is not null) query = query.Where(l => l.LogDate >= from.Value);
-        if (to is not null) query = query.Where(l => l.LogDate <= to.Value);
-
-        var logs = await LogPaging.PageAsync(
-            query.OrderByDescending(l => l.LogDate).ThenByDescending(l => l.Id),
-            ViewData, page, from, to);
-        await LoadPlanItemsAsync();
-        return View(logs);
+        var paged = await logs.ListMealsAsync(from, to, page);
+        ViewData["Page"] = paged.Page;       // the shared pager and filter partials read these
+        ViewData["Pages"] = paged.Pages;
+        ViewData["From"] = paged.From;
+        ViewData["To"] = paged.To;
+        ViewData["PlanItems"] = await logs.GetMealPlanItemsAsync();
+        return View(paged.Items);
     }
 
     [HttpGet]
     public async Task<IActionResult> Create()
     {
-        await LoadPlanItemsAsync();
+        ViewData["PlanItems"] = await logs.GetMealPlanItemsAsync();
         return View("Form", new MealLogViewModel());
     }
 
@@ -45,15 +35,14 @@ public class MealLogsController(
     [HttpPost]
     public async Task<IActionResult> Create(MealLogViewModel model)
     {
-        await LoadPlanItemsAsync();
-        CheckPlanItem(model);
+        var offered = await logs.GetMealPlanItemsAsync();
+        ViewData["PlanItems"] = offered;
+        if (logs.CheckMealPlanItem(offered, model.DietPlanItemId) is { } itemError)
+            ModelState.AddModelError(nameof(model.DietPlanItemId), itemError);
         if (!ModelState.IsValid) return View("Form", model);
 
-        // Only logged in clients reach here, so UserId is never null
-        var log = new MealLog { ClientId = scope.UserId! };
-        Apply(log, model);   // copy the form values onto the entity
-        context.MealLogs.Add(log);
-        await context.SaveChangesAsync();
+        var result = await logs.CreateMealAsync(model);
+        if (!result.Succeeded) return ShowFormError(result, model);
 
         TempData["Success"] = "Meal logged.";
         return RedirectToAction(nameof(Index));
@@ -63,34 +52,27 @@ public class MealLogsController(
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
-        var log = await Mine.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id);
-        if (log is null) return Forbid();
+        var model = await logs.GetMealForEditAsync(id);
+        if (model is null) return Forbid();
 
-        await LoadPlanItemsAsync(log.DietPlanItemId);
-        return View("Form", new MealLogViewModel
-        {
-            Id = log.Id,
-            LogDate = log.LogDate,
-            MealType = log.MealType,
-            Description = log.Description,
-            Calories = log.Calories,
-            DietPlanItemId = log.DietPlanItemId
-        });
+        ViewData["PlanItems"] = await logs.GetMealPlanItemsAsync(id);
+        return View("Form", model);
     }
 
     [HttpPost]
     public async Task<IActionResult> Edit(int id, MealLogViewModel model)
     {
-        var log = await Mine.FirstOrDefaultAsync(l => l.Id == id);
-        if (log is null) return Forbid();
+        if (await logs.GetMealForEditAsync(id) is null) return Forbid();
 
         model.Id = id;
-        await LoadPlanItemsAsync(log.DietPlanItemId);
-        CheckPlanItem(model);
+        var offered = await logs.GetMealPlanItemsAsync(id);
+        ViewData["PlanItems"] = offered;
+        if (logs.CheckMealPlanItem(offered, model.DietPlanItemId) is { } itemError)
+            ModelState.AddModelError(nameof(model.DietPlanItemId), itemError);
         if (!ModelState.IsValid) return View("Form", model);
 
-        Apply(log, model);
-        await context.SaveChangesAsync();
+        var result = await logs.UpdateMealAsync(id, model);
+        if (!result.Succeeded) return ShowFormError(result, model);
 
         TempData["Success"] = "Meal updated.";
         return RedirectToAction(nameof(Index));
@@ -99,36 +81,23 @@ public class MealLogsController(
     [HttpPost]
     public async Task<IActionResult> Delete(int id)
     {
-        var log = await Mine.FirstOrDefaultAsync(l => l.Id == id);
-        if (log is null) return Forbid();
-
-        context.MealLogs.Remove(log);
-        await context.SaveChangesAsync();
+        var result = await logs.DeleteMealAsync(id);
+        if (result.Outcome == ServiceOutcome.Forbidden) return Forbid();
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.Message;
+            return RedirectToAction(nameof(Index));
+        }
 
         TempData["Success"] = "Meal deleted.";
         return RedirectToAction(nameof(Index));
     }
 
-    // Diet plan items for the link dropdown (REQ-FUNC-5.9). keepId keeps an edited log's current link listed.
-    private async Task LoadPlanItemsAsync(int? keepId = null) =>
-        ViewData["PlanItems"] = await PlanLinks.MealItemsAsync(
-            context, scope.UserId!, DateOnly.FromDateTime(DateTime.Today), keepId);
-
-    // The chosen item must be one of the offered ones, so a client cannot link to someone else's plan.
-    private void CheckPlanItem(MealLogViewModel model)
+    // Maps a failed save to the response: Forbid, or the form again with the message and the user's input.
+    private IActionResult ShowFormError(ServiceResult result, MealLogViewModel model)
     {
-        var offered = (List<SelectListItem>)ViewData["PlanItems"]!;
-        if (!PlanLinks.IsOffered(offered, model.DietPlanItemId))
-            ModelState.AddModelError(nameof(model.DietPlanItemId), "Choose one of your active diet plan items.");
-    }
-
-    // Copies form values onto the entity.
-    private static void Apply(MealLog log, MealLogViewModel model)
-    {
-        log.LogDate = model.LogDate!.Value;
-        log.MealType = model.MealType;
-        log.Description = model.Description.Trim();
-        log.Calories = model.Calories!.Value;
-        log.DietPlanItemId = model.DietPlanItemId;
+        if (result.Outcome == ServiceOutcome.Forbidden) return Forbid();
+        ModelState.AddModelError(result.Field ?? string.Empty, result.Message!);
+        return View("Form", model);
     }
 }
