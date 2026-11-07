@@ -3,9 +3,12 @@
 @{
     ViewData["Title"] = "Engagement";
     ViewData["ReportTab"] = "Engagement";
+    ViewData["ReportCanExport"] = Model.Error is null && Model.HasData;
+    var latest = Model.LatestWeek;
 }
 
 <partial name="_PageStyles" />
+<link rel="stylesheet" href="~/css/reports.css" asp-append-version="true" />
 
 <div class="page-head">
     <div>
@@ -20,40 +23,65 @@
 {
     <div class="alert alert-danger" role="alert">@Model.Error</div>
 }
+else if (!Model.HasData)
+{
+    <p class="muted">No activity was recorded in this period.</p>
+}
 else
 {
-    <h3 class="report-subtitle">Weekly activity</h3>
-    @if (Model.Stats.Weeks.Count == 0)
-    {
-        <p class="muted">No data for this period.</p>
-    }
-    else
-    {
-        <div class="table-wrap">
-            <table class="data-table">
-                <thead><tr><th>Week starting</th><th>Active users</th><th>Active clients</th><th>Avg. logs per active client</th></tr></thead>
-                <tbody>
-                @foreach (var week in Model.Stats.Weeks)
-                {
-                    <tr>
-                        <td>@week.WeekStart.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</td>
-                        <td>@week.ActiveUsers</td>
-                        <td>@week.ActiveClients</td>
-                        <td>@week.AverageLogsPerActiveClient.ToString("0.0", CultureInfo.InvariantCulture)</td>
-                    </tr>
-                }
-                </tbody>
-            </table>
+    <div class="kpi-row report-kpis">
+        <article class="kpi">
+            <span class="kpi-label">Active users (latest week)</span>
+            <b class="kpi-value">@(latest?.ActiveUsers ?? 0)</b>
+        </article>
+        <article class="kpi">
+            <span class="kpi-label">Avg. logs / active client (latest week)</span>
+            <b class="kpi-value">@((latest?.AverageLogsPerActiveClient ?? 0m).ToString("0.0", CultureInfo.InvariantCulture))</b>
+        </article>
+        <article class="kpi">
+            <span class="kpi-label">Appointments / trainer</span>
+            <b class="kpi-value">@Model.AverageAppointmentsPerTrainer.ToString("0.0", CultureInfo.InvariantCulture)</b>
+        </article>
+    </div>
+
+    <section class="card report-card" aria-labelledby="weekly-title">
+        <h3 id="weekly-title" class="report-subtitle">Weekly activity</h3>
+        <div class="chart-box chart-engagement" data-kind="engagement-weekly" data-chart="@Json.Serialize(Model.WeeklyChart).ToString()">
+            <canvas role="img" aria-label="Active users and average logs per active client by week"></canvas>
         </div>
+    </section>
+
+    @if (Model.Stats.Trainers.Count > 0)
+    {
+        <section class="card report-card" aria-labelledby="trainers-title">
+            <h3 id="trainers-title" class="report-subtitle">Appointments per trainer</h3>
+            <div class="chart-box chart-engagement" data-kind="engagement-trainers" data-chart="@Json.Serialize(Model.TrainerChart).ToString()">
+                <canvas role="img" aria-label="Appointments per trainer"></canvas>
+            </div>
+        </section>
     }
 
-    <h3 class="report-subtitle">Appointments per trainer</h3>
-    @if (Model.Stats.Trainers.Count == 0)
+    <h3 class="report-subtitle">Weekly activity table</h3>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Week starting</th><th>Active users</th><th>Active clients</th><th>Avg. logs per active client</th></tr></thead>
+            <tbody>
+            @foreach (var week in Model.Stats.Weeks)
+            {
+                <tr>
+                    <td>@week.WeekStart.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</td>
+                    <td>@week.ActiveUsers</td>
+                    <td>@week.ActiveClients</td>
+                    <td>@week.AverageLogsPerActiveClient.ToString("0.0", CultureInfo.InvariantCulture)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.Stats.Trainers.Count > 0)
     {
-        <p class="muted">No trainers found.</p>
-    }
-    else
-    {
+        <h3 class="report-subtitle">Appointments per trainer table</h3>
         <div class="table-wrap">
             <table class="data-table">
                 <thead><tr><th>Trainer</th><th>Appointments</th></tr></thead>
@@ -65,5 +93,13 @@ else
                 </tbody>
             </table>
         </div>
+    }
+}
+
+@section Scripts {
+    @if (Model.Error is null && Model.HasData)
+    {
+        <script src="~/lib/chartjs/dist/chart.umd.js"></script>
+        <script src="~/js/reports.js" asp-append-version="true"></script>
     }
 }
