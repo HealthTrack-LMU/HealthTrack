@@ -1,0 +1,69 @@
+@model EngagementReportViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Engagement";
+    ViewData["ReportTab"] = "Engagement";
+}
+
+<partial name="_PageStyles" />
+
+<div class="page-head">
+    <div>
+        <h2>Engagement</h2>
+        <p class="muted">Weekly activity and appointments per trainer. Totals only, never individual logs.</p>
+    </div>
+</div>
+
+<partial name="_ReportNav" model="Model.Period" />
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Model.Error</div>
+}
+else
+{
+    <h3 class="report-subtitle">Weekly activity</h3>
+    @if (Model.Stats.Weeks.Count == 0)
+    {
+        <p class="muted">No data for this period.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Week starting</th><th>Active users</th><th>Active clients</th><th>Avg. logs per active client</th></tr></thead>
+                <tbody>
+                @foreach (var week in Model.Stats.Weeks)
+                {
+                    <tr>
+                        <td>@week.WeekStart.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</td>
+                        <td>@week.ActiveUsers</td>
+                        <td>@week.ActiveClients</td>
+                        <td>@week.AverageLogsPerActiveClient.ToString("0.0", CultureInfo.InvariantCulture)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h3 class="report-subtitle">Appointments per trainer</h3>
+    @if (Model.Stats.Trainers.Count == 0)
+    {
+        <p class="muted">No trainers found.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Trainer</th><th>Appointments</th></tr></thead>
+                <tbody>
+                @foreach (var trainer in Model.Stats.Trainers)
+                {
+                    <tr><td>@trainer.TrainerName</td><td>@trainer.AppointmentCount</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+}
