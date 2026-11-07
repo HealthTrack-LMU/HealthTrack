@@ -1,6 +1,8 @@
+using System.Data;
 using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.ViewModels;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Services;
@@ -35,43 +37,66 @@ public class AppointmentService(
     // A Client must cancel at least this long before the start (REQ-FUNC-6.5).
     public static readonly TimeSpan MinimumCancelNotice = TimeSpan.FromHours(2);
 
-    // A Client requests an appointment (REQ-FUNC-6.1, 6.2). It is saved as Pending and the provider is notified.
+    // A Client requests an appointment (REQ-FUNC-6.1, 6.2, 6.4). It is saved as Pending and the provider is notified.
+    // The service checks the rules itself, so a direct call cannot save a past, odd-length or overlapping request.
     public async Task<RequestResult> RequestAsync(string clientId, AppointmentRequestViewModel request)
     {
-        // The provider must be an active Trainer, so a made-up id in the form is refused.
-        if (!await IsActiveTrainerAsync(request.ProviderId))
-            return new RequestResult(null, "Please choose a valid provider.");
+        if (request.Date is null || request.Time is null)
+            return new RequestResult(null, "Please choose a date and time.");
+        if (request.DurationMinutes is not (30 or 45 or 60))
+            return new RequestResult(null, "Duration must be 30, 45 or 60 minutes.");
 
         // The form time is local time, the database keeps UTC.
-        var localStart = DateTime.SpecifyKind(request.Date!.Value.ToDateTime(request.Time!.Value), DateTimeKind.Local);
+        var localStart = DateTime.SpecifyKind(request.Date.Value.ToDateTime(request.Time.Value), DateTimeKind.Local);
+        if (localStart <= DateTime.Now)
+            return new RequestResult(null, "Choose a date and time in the future.");
         var startUtc = localStart.ToUniversalTime();
+        var endUtc = startUtc.AddMinutes(request.DurationMinutes);
 
-        var appointment = new Appointment
+        try
         {
-            ClientId = clientId,
-            ProviderId = request.ProviderId,
-            StartUtc = startUtc,
-            EndUtc = startUtc.AddMinutes(request.DurationMinutes),
-            ReasonEnc = encryption.Encrypt(request.Reason.Trim())!,   // the reason is stored encrypted
-            Status = AppointmentStatus.Pending
-        };
+            // Serializable from before the overlap check, so two requests cannot both pass it (BR-04).
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-        // The request and the provider's alert are saved together: if the alert fails, nothing is kept.
-        await using var transaction = await context.Database.BeginTransactionAsync();
-        context.Appointments.Add(appointment);
-        await context.SaveChangesAsync();
+            // The provider must be an active Trainer, so a made-up id in the form is refused.
+            if (!await IsActiveTrainerAsync(request.ProviderId))
+                return new RequestResult(null, "Please choose a valid provider.");
 
-        var clientName = await NameOfAsync(clientId, "A client");
-        if (await notifications.AddAsync(request.ProviderId, NotificationType.Alert,
-                $"{clientName} requested an appointment on {localStart:dd MMM yyyy} at {localStart:HH:mm}.",
-                relatedType: "Appointment", relatedId: appointment.Id) == AddResult.Failed)
+            // Refused without naming the other appointment: it belongs to someone else.
+            if (await FindConflictAsync(request.ProviderId, startUtc, endUtc) is not null)
+                return new RequestResult(null, "The provider is not available at that time. Please choose another time.");
+
+            var appointment = new Appointment
+            {
+                ClientId = clientId,
+                ProviderId = request.ProviderId,
+                StartUtc = startUtc,
+                EndUtc = endUtc,
+                ReasonEnc = encryption.Encrypt(request.Reason.Trim())!,   // the reason is stored encrypted
+                Status = AppointmentStatus.Pending
+            };
+
+            // The request and the provider alert are saved together: if the alert fails, nothing is kept.
+            context.Appointments.Add(appointment);
+            await context.SaveChangesAsync();
+
+            var clientName = await NameOfAsync(clientId, "A client");
+            if (await notifications.AddAsync(request.ProviderId, NotificationType.Alert,
+                    $"{clientName} requested an appointment on {localStart:dd MMM yyyy} at {localStart:HH:mm}.",
+                    relatedType: "Appointment", relatedId: appointment.Id) == AddResult.Failed)
+            {
+                context.ChangeTracker.Clear();
+                return new RequestResult(null, "Your request could not be saved. Please try again.");
+            }
+
+            await transaction.CommitAsync();
+            return new RequestResult(appointment, null);
+        }
+        catch (Exception ex) when (IsDatabaseFailure(ex))
         {
-            context.Entry(appointment).State = EntityState.Detached;
+            context.ChangeTracker.Clear();   // the failed attempt's entities must not be reused
             return new RequestResult(null, "Your request could not be saved. Please try again.");
         }
-
-        await transaction.CommitAsync();
-        return new RequestResult(appointment, null);
     }
 
     // The allowed status changes (BR-05). Every other change is refused.
@@ -88,22 +113,24 @@ public class AppointmentService(
     };
 
     // Approve a Pending request, unless it overlaps another Approved appointment of the same provider (BR-04).
-    public async Task<TransitionResult> ApproveAsync(int appointmentId, string providerId)
-    {
-        var appointment = await FindOwnedAsync(appointmentId, providerId);
-        if (appointment is null) return Forbidden();
-        if (!CanChange(appointment.Status, AppointmentStatus.Approved))
-            return NotAllowed(appointment.Status, AppointmentStatus.Approved);
+    // Serializable, started before the overlap check, so two simultaneous approvals cannot both pass it.
+    public Task<TransitionResult> ApproveAsync(int appointmentId, string providerId) =>
+        RunSerializableAsync(async () =>
+        {
+            var appointment = await FindOwnedAsync(appointmentId, providerId);
+            if (appointment is null) return Forbidden();
+            if (!CanChange(appointment.Status, AppointmentStatus.Approved))
+                return NotAllowed(appointment.Status, AppointmentStatus.Approved);
 
-        // The message names the time slot that blocks it.
-        var conflict = await FindConflictAsync(appointment.ProviderId, appointment.StartUtc, appointment.EndUtc, appointment.Id);
-        if (conflict is not null)
-            return new TransitionResult(TransitionOutcome.Conflict, ConflictMessage(conflict));
+            // The message names the time slot that blocks it.
+            var conflict = await FindConflictAsync(appointment.ProviderId, appointment.StartUtc, appointment.EndUtc, appointment.Id);
+            if (conflict is not null)
+                return new TransitionResult(TransitionOutcome.Conflict, ConflictMessage(conflict));
 
-        var message = await ClientMessageAsync(appointment, StatusWord(AppointmentStatus.Approved));
-        appointment.Status = AppointmentStatus.Approved;
-        return await CommitAsync(providerId, "AppointmentApproved", appointment.Id, appointment.ClientId, message);
-    }
+            var message = await ClientMessageAsync(appointment, StatusWord(AppointmentStatus.Approved));
+            appointment.Status = AppointmentStatus.Approved;
+            return await CommitAsync(providerId, "AppointmentApproved", appointment.Id, appointment.ClientId, message);
+        });
 
     public Task<TransitionResult> RejectAsync(int appointmentId, string providerId, string? note = null) =>
         ChangeStatusAsync(appointmentId, providerId, AppointmentStatus.Rejected, "AppointmentRejected", note);
@@ -220,6 +247,7 @@ public class AppointmentService(
         if (appointment.Status is not (AppointmentStatus.Pending or AppointmentStatus.Approved))
             return new TransitionResult(TransitionOutcome.InvalidChange,
                 "Only pending or approved appointments can be updated.");
+        if (NoteTooLong(note)) return NoteTooLongResult();
 
         var localStart = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Local);
         if (localStart <= DateTime.Now)
@@ -228,8 +256,19 @@ public class AppointmentService(
         var startUtc = localStart.ToUniversalTime();
         var endUtc = startUtc + (appointment.EndUtc - appointment.StartUtc);
 
-        // An Approved appointment must not move onto another Approved one.
+        // Moving an Approved appointment needs the serializable overlap check; a Pending one has none.
         if (appointment.Status == AppointmentStatus.Approved)
+            return await RunSerializableAsync(() => MoveAsync(appointment, providerId, localStart, startUtc, endUtc, note, checkOverlap: true));
+
+        return await MoveAsync(appointment, providerId, localStart, startUtc, endUtc, note, checkOverlap: false);
+    }
+
+    // Applies the new time and note, tells the Client and saves (inside the caller transaction, if there is one).
+    private async Task<TransitionResult> MoveAsync(Appointment appointment, string providerId, DateTime localStart,
+        DateTime startUtc, DateTime endUtc, string? note, bool checkOverlap)
+    {
+        // An Approved appointment must not move onto another Approved one.
+        if (checkOverlap)
         {
             var conflict = await FindConflictAsync(providerId, startUtc, endUtc, appointment.Id);
             if (conflict is not null)
@@ -278,6 +317,12 @@ public class AppointmentService(
         var appointment = await FindOwnedAsync(appointmentId, providerId);
         if (appointment is null) return Forbidden();
         if (!CanChange(appointment.Status, to)) return NotAllowed(appointment.Status, to);
+        if (NoteTooLong(note)) return NoteTooLongResult();
+
+        // D2 (the SRS is silent, this is our rule): Approved can be marked Completed only once it has started.
+        if (to == AppointmentStatus.Completed && appointment.StartUtc > DateTime.UtcNow)
+            return new TransitionResult(TransitionOutcome.InvalidChange,
+                "An appointment can only be marked completed after it has started.");
 
         var message = await ClientMessageAsync(appointment, StatusWord(to));
         appointment.Status = to;
@@ -295,37 +340,71 @@ public class AppointmentService(
     // Saves the change, the notification and the audit entry in ONE transaction (REQ-FUNC-8.2).
     // userId is whoever made the change. notifyUserId is the other party, who gets the message.
     // If the notification, the reminder clean-up or the audit write fails, the change is undone and the user is told.
+    // It joins the caller transaction when there is one (EF cannot start a second); otherwise it starts its own.
     private async Task<TransitionResult> CommitAsync(
         string userId, string action, int appointmentId, string notifyUserId, string message, bool clearReminders = false)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync();
-        await context.SaveChangesAsync();
-
-        // AddAsync saves by itself and returns Failed (instead of throwing) when it cannot.
-        // Leaving here without Commit rolls the whole transaction back.
-        if (await notifications.AddAsync(notifyUserId, NotificationType.Alert, message,
-                relatedType: "Appointment", relatedId: appointmentId) == AddResult.Failed)
-            return new TransitionResult(TransitionOutcome.InvalidChange,
-                "The change could not be saved. Please try again.");
-
-        // Moved, cancelled or completed: the old reminders go in the same transaction (REQ-FUNC-8.1, 8.3).
-        if (clearReminders)
+        try
         {
-            try
-            {
-                await notifications.ClearAppointmentRemindersAsync(appointmentId);
-            }
-            catch (DbUpdateException)
-            {
-                return new TransitionResult(TransitionOutcome.InvalidChange,
-                    "The change could not be saved. Please try again.");
-            }
-        }
+            var joined = context.Database.CurrentTransaction;
+            await using var own = joined is null ? await context.Database.BeginTransactionAsync() : null;
+            var transaction = joined ?? own!;
+            await context.SaveChangesAsync();
 
-        await audit.LogAsync(userId, action, $"Appointment {appointmentId}");
-        await transaction.CommitAsync();
-        return Done();
+            // AddAsync saves by itself and returns Failed (instead of throwing) when it cannot.
+            // Leaving here without Commit rolls the whole transaction back.
+            if (await notifications.AddAsync(notifyUserId, NotificationType.Alert, message,
+                    relatedType: "Appointment", relatedId: appointmentId) == AddResult.Failed)
+                return CouldNotSave();
+
+            // Moved, cancelled or completed: the old reminders go in the same transaction (REQ-FUNC-8.1, 8.3).
+            if (clearReminders)
+                await notifications.ClearAppointmentRemindersAsync(appointmentId);
+
+            await audit.LogAsync(userId, action, $"Appointment {appointmentId}");
+            await transaction.CommitAsync();
+            return Done();
+        }
+        catch (Exception ex) when (IsDatabaseFailure(ex))
+        {
+            context.ChangeTracker.Clear();   // the failed attempt's entities must not be reused
+            return CouldNotSave();
+        }
     }
+
+    // Runs the body in a Serializable transaction that CommitAsync joins. A deadlock or save error becomes a friendly result.
+    private async Task<TransitionResult> RunSerializableAsync(Func<Task<TransitionResult>> body)
+    {
+        try
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var result = await body();
+            if (!result.Succeeded) context.ChangeTracker.Clear();
+            return result;
+        }
+        catch (Exception ex) when (IsDatabaseFailure(ex))
+        {
+            context.ChangeTracker.Clear();
+            return CouldNotSave();
+        }
+    }
+
+    // A save error, or SQL Server picking this request as the deadlock victim (error 1205).
+    private static bool IsDatabaseFailure(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException!)
+            if (e is DbUpdateException || e is SqlException { Number: 1205 }) return true;
+        return false;
+    }
+
+    private static TransitionResult CouldNotSave() =>
+        new(TransitionOutcome.InvalidChange, "The change could not be saved. Please try again.");
+
+    // ProviderNote is nvarchar(500).
+    private static bool NoteTooLong(string? note) => note?.Trim().Length > 500;
+
+    private static TransitionResult NoteTooLongResult() =>
+        new(TransitionOutcome.InvalidChange, "The note can be at most 500 characters.");
 
     // What the Client is told when the provider acts. The reason is never put in the message (it is private).
     private async Task<string> ClientMessageAsync(Appointment appointment, string what)
