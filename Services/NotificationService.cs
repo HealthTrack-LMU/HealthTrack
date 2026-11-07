@@ -3,25 +3,51 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Mail;
 using System.Threading.Tasks;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using HealthTrack.Data;
 using HealthTrack.Models;
 
 namespace HealthTrack.Services
 {
+    /// <summary>What happened when a notification was added (REQ-FUNC-8.3).</summary>
+    public enum AddResult
+    {
+        Created,    // a new row was saved
+        Duplicate,  // the same (UserId, ReminderKey) already exists
+        Failed      // the save failed for another reason (logged)
+    }
+
     public class NotificationService
     {
+        // SQL Server errors for a unique index violation: unique index (2601) and unique constraint (2627).
+        private const int UniqueIndexViolation = 2601;
+        private const int UniqueConstraintViolation = 2627;
+
         private readonly ApplicationDbContext _context;
         private readonly IConfiguration? _configuration;
+        private readonly TimeProvider _time;
+        private readonly ILogger<NotificationService> _logger;
 
-        public NotificationService(ApplicationDbContext context, IConfiguration? configuration = null)
+        public NotificationService(
+            ApplicationDbContext context,
+            IConfiguration? configuration = null,
+            TimeProvider? timeProvider = null,
+            ILogger<NotificationService>? logger = null)
         {
             _context = context;
             _configuration = configuration;
+            _time = timeProvider ?? TimeProvider.System;
+            _logger = logger ?? NullLogger<NotificationService>.Instance;
         }
 
-        public async Task<bool> AddAsync(string userId, NotificationType type, string message, string? reminderKey = null, string? emailSubject = null)
+        // Adds a notification. A reminder key makes it idempotent per user (Appendix C.4); alerts have no key.
+        public async Task<AddResult> AddAsync(
+            string userId, NotificationType type, string message, string? reminderKey = null,
+            string? emailSubject = null, string? relatedType = null, int? relatedId = null)
         {
             if (!string.IsNullOrEmpty(reminderKey))
             {
@@ -30,17 +56,22 @@ namespace HealthTrack.Services
 
                 if (exists)
                 {
-                    return false;
+                    return AddResult.Duplicate;
                 }
             }
+
+            // Notification.Message is StringLength(300).
+            var text = message.Length > 300 ? message[..300] : message;
 
             var notification = new Notification
             {
                 UserId = userId,
                 Type = type,
-                Message = message,
-                ReminderKey = reminderKey,
-                CreatedAt = DateTime.UtcNow,
+                Message = text,
+                ReminderKey = string.IsNullOrEmpty(reminderKey) ? null : reminderKey,
+                RelatedType = relatedType,
+                RelatedId = relatedId,
+                CreatedAt = _time.GetUtcNow().UtcDateTime,
                 IsRead = false
             };
 
@@ -49,27 +80,36 @@ namespace HealthTrack.Services
             try
             {
                 await _context.SaveChangesAsync();
-
-                if (!string.IsNullOrEmpty(emailSubject))
-                {
-                    await TrySendEmailAsync(userId, emailSubject, message);
-                }
-
-                return true;
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException ex)
             {
                 _context.Entry(notification).State = EntityState.Detached;
-                return false;
+
+                // Another request created the same reminder between our check and our save: not an error.
+                if (notification.ReminderKey is not null
+                    && ex.InnerException is SqlException { Number: UniqueIndexViolation or UniqueConstraintViolation })
+                {
+                    return AddResult.Duplicate;
+                }
+
+                _logger.LogError(ex, "Could not save a notification for user {UserId}.", userId);
+                return AddResult.Failed;
             }
+
+            if (!string.IsNullOrEmpty(emailSubject))
+            {
+                await TrySendEmailAsync(userId, emailSubject, text);
+            }
+
+            return AddResult.Created;
         }
 
         public async Task GenerateDueRemindersAsync(string userId, DateTime nowUtc)
         {
-            NotificationType defaultType = default;
-
             var upcomingAppointments = await _context.Appointments
                 .Where(a => a.ClientId == userId && a.Status == AppointmentStatus.Approved)
+                .AsNoTracking()
+                .Select(a => new { a.Id, a.StartUtc })   // never read the encrypted reason (runs on every page)
                 .ToListAsync();
 
             foreach (var appt in upcomingAppointments)
@@ -81,12 +121,12 @@ namespace HealthTrack.Services
 
                     if (timeUntil.TotalHours >= 23 && timeUntil.TotalHours <= 25)
                     {
-                        await AddAsync(userId, defaultType, $"Reminder: You have an appointment in 24 hours ({appTime:g}).", $"APPT-24-{appt.Id}", "Appointment Reminder");
+                        await AddAsync(userId, NotificationType.AppointmentReminder, $"Reminder: You have an appointment in 24 hours ({appTime:g}).", $"APPT-24-{appt.Id}", "Appointment Reminder", "Appointment", appt.Id);
                     }
 
                     if (timeUntil.TotalMinutes >= 45 && timeUntil.TotalMinutes <= 75)
                     {
-                        await AddAsync(userId, defaultType, $"Reminder: You have an appointment in 1 hour ({appTime:t}).", $"APPT-1-{appt.Id}", "Appointment Reminder");
+                        await AddAsync(userId, NotificationType.AppointmentReminder, $"Reminder: You have an appointment in 1 hour ({appTime:t}).", $"APPT-1-{appt.Id}", "Appointment Reminder", "Appointment", appt.Id);
                     }
                 }
             }
@@ -150,22 +190,6 @@ namespace HealthTrack.Services
             {
                 await _context.SaveChangesAsync();
             }
-        }
-
-        public bool TryAddNotificationInMemory(List<Notification> list, string userId, NotificationType type, string message, string? reminderKey)
-        {
-            if (!string.IsNullOrEmpty(reminderKey) && list.Any(n => n.UserId == userId && n.ReminderKey == reminderKey))
-            {
-                return false;
-            }
-
-            list.Add(new Notification { UserId = userId, Type = type, Message = message, ReminderKey = reminderKey, IsRead = false });
-            return true;
-        }
-
-        public static int GetUnreadCountInMemory(IEnumerable<Notification> notifications)
-        {
-            return notifications.Count(n => !n.IsRead);
         }
     }
 }
