@@ -179,6 +179,7 @@ public sealed class NotificationServiceTests
         using var context = NewContext();
         var service = new NotificationService(context);
         var now = DateTime.UtcNow;
+        context.Users.Add(new ApplicationUser { Id = Alice, UserName = Alice, FullName = Alice });   // flags default to on
         context.Appointments.Add(new Appointment
         {
             Id = 10, ClientId = Alice, StartUtc = now.AddHours(23), Status = AppointmentStatus.Approved
