@@ -48,8 +48,7 @@ public sealed class NotificationsWebTests
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var encryption = scope.ServiceProvider.GetRequiredService<IEncryptionService>();
-            // 23.5 h: the 24 h window opens at 23 h, and a little time passes before the first request.
-            var start = DateTime.UtcNow.AddHours(23.5);
+            var start = DateTime.UtcNow.AddHours(23);
             var appointment = new Appointment
             {
                 ClientId = clientId, ProviderId = trainerId, StartUtc = start, EndUtc = start.AddMinutes(45),
