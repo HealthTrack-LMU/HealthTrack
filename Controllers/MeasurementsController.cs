@@ -1,55 +1,31 @@
-using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.Services;
 using HealthTrack.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Controllers;
 
 // Clients log weight, height, blood pressure and heart rate (REQ-FUNC-5.6, BR-07).
-// Blood pressure and heart rate are stored encrypted. BMI is calculated by the model, never stored.
+// Blood pressure and heart rate are stored encrypted by LogService. BMI is calculated by the model, never stored.
 [Authorize(Roles = AppRoles.Client)]
-public class MeasurementsController(
-    ApplicationDbContext context,
-    IAccessScopeService scope,
-    IEncryptionService encryption) : Controller
+public class MeasurementsController(LogService logs) : Controller
 {
-    // Only the logged in client's measurements. Every action starts from this query.
-    private IQueryable<HealthMeasurement> Mine =>
-        scope.ScopeToCurrentUser(context.HealthMeasurements, m => m.ClientId);
-
-    // History list, filtered by date range, newest first, 10 per page (REQ-FUNC-5.8),
-    // with the encrypted values decrypted for the owner.
+    // History list, filtered by date range, newest first, 10 per page (REQ-FUNC-5.8).
     [HttpGet]
     public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, int page = 1)
     {
-        var query = Mine.AsNoTracking();
-        if (from is not null) query = query.Where(m => m.MeasuredOn >= from.Value);
-        if (to is not null) query = query.Where(m => m.MeasuredOn <= to.Value);
-
-        var items = await LogPaging.PageAsync(
-            query.OrderByDescending(m => m.MeasuredOn).ThenByDescending(m => m.Id),
-            ViewData, page, from, to);
-
-        var rows = items.Select(m => new MeasurementRow(
-            m.Id, m.MeasuredOn, m.WeightKg, m.HeightCm, m.Bmi,
-            encryption.Decrypt(m.BloodPressureEnc) ?? "",
-            encryption.Decrypt(m.HeartRateEnc) ?? "")).ToList();
-        return View(rows);
+        var paged = await logs.ListMeasurementsAsync(from, to, page);
+        ViewData["Page"] = paged.Page;       // the shared pager and filter partials read these
+        ViewData["Pages"] = paged.Pages;
+        ViewData["From"] = paged.From;
+        ViewData["To"] = paged.To;
+        return View(paged.Items);
     }
 
     // Height is pre-filled from the last reading so the client does not retype it.
     [HttpGet]
-    public async Task<IActionResult> Create()
-    {
-        var last = await Mine.AsNoTracking()
-            .OrderByDescending(m => m.MeasuredOn)
-            .ThenByDescending(m => m.Id)
-            .FirstOrDefaultAsync();
-        return View("Form", new MeasurementViewModel { HeightCm = last?.HeightCm });
-    }
+    public async Task<IActionResult> Create() => View("Form", await logs.NewMeasurementAsync());
 
     // Invalid form (for example weight 900) shows errors and saves nothing.
     [HttpPost]
@@ -57,11 +33,8 @@ public class MeasurementsController(
     {
         if (!ModelState.IsValid) return View("Form", model);
 
-        // Only logged in clients reach here, so UserId is never null
-        var measurement = new HealthMeasurement { ClientId = scope.UserId! };
-        Apply(measurement, model);   // copy the values and encrypt blood pressure and heart rate
-        context.HealthMeasurements.Add(measurement);
-        await context.SaveChangesAsync();
+        var result = await logs.CreateMeasurementAsync(model);
+        if (!result.Succeeded) return ShowFormError(result, model);
 
         TempData["Success"] = "Measurement saved.";
         return RedirectToAction(nameof(Index));
@@ -71,44 +44,20 @@ public class MeasurementsController(
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
-        var m = await Mine.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
-        if (m is null) return Forbid();
-
-        var model = new MeasurementViewModel
-        {
-            Id = m.Id,
-            MeasuredOn = m.MeasuredOn,
-            WeightKg = m.WeightKg,
-            HeightCm = m.HeightCm
-        };
-
-        // Blood pressure is stored as "120/80". Split it back into the two boxes.
-        var bp = (encryption.Decrypt(m.BloodPressureEnc) ?? "").Split('/');
-        if (bp.Length == 2 && int.TryParse(bp[0], out var systolic) && int.TryParse(bp[1], out var diastolic))
-        {
-            model.Systolic = systolic;
-            model.Diastolic = diastolic;
-        }
-
-        if (int.TryParse(encryption.Decrypt(m.HeartRateEnc), out var heartRate))
-        {
-            model.RestingHeartRate = heartRate;
-        }
-
-        return View("Form", model);
+        var model = await logs.GetMeasurementForEditAsync(id);
+        return model is null ? Forbid() : View("Form", model);
     }
 
     [HttpPost]
     public async Task<IActionResult> Edit(int id, MeasurementViewModel model)
     {
-        var m = await Mine.FirstOrDefaultAsync(x => x.Id == id);
-        if (m is null) return Forbid();
+        if (await logs.GetMeasurementForEditAsync(id) is null) return Forbid();
 
         model.Id = id;
         if (!ModelState.IsValid) return View("Form", model);
 
-        Apply(m, model);
-        await context.SaveChangesAsync();
+        var result = await logs.UpdateMeasurementAsync(id, model);
+        if (!result.Succeeded) return ShowFormError(result, model);
 
         TempData["Success"] = "Measurement updated.";
         return RedirectToAction(nameof(Index));
@@ -117,27 +66,23 @@ public class MeasurementsController(
     [HttpPost]
     public async Task<IActionResult> Delete(int id)
     {
-        var m = await Mine.FirstOrDefaultAsync(x => x.Id == id);
-        if (m is null) return Forbid();
-
-        context.HealthMeasurements.Remove(m);
-        await context.SaveChangesAsync();
+        var result = await logs.DeleteMeasurementAsync(id);
+        if (result.Outcome == ServiceOutcome.Forbidden) return Forbid();
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = result.Message;
+            return RedirectToAction(nameof(Index));
+        }
 
         TempData["Success"] = "Measurement deleted.";
         return RedirectToAction(nameof(Index));
     }
 
-    // Copies the form values onto the entity. Blood pressure and heart rate are encrypted (null when blank).
-    private void Apply(HealthMeasurement m, MeasurementViewModel model)
+    // Maps a failed save to the response: Forbid, or the form again with the message and the user's input.
+    private IActionResult ShowFormError(ServiceResult result, MeasurementViewModel model)
     {
-        m.MeasuredOn = model.MeasuredOn!.Value;
-        m.WeightKg = model.WeightKg!.Value;
-        m.HeightCm = model.HeightCm!.Value;
-        m.BloodPressureEnc = model.Systolic.HasValue && model.Diastolic.HasValue
-            ? encryption.Encrypt($"{model.Systolic}/{model.Diastolic}")
-            : null;
-        m.HeartRateEnc = model.RestingHeartRate.HasValue
-            ? encryption.Encrypt(model.RestingHeartRate.Value.ToString())
-            : null;
+        if (result.Outcome == ServiceOutcome.Forbidden) return Forbid();
+        ModelState.AddModelError(result.Field ?? string.Empty, result.Message!);
+        return View("Form", model);
     }
 }
