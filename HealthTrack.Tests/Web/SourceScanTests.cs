@@ -20,6 +20,12 @@ public sealed partial class SourceScanTests
         ["Views/Shared/_Layout.cshtml"] = "renders the fixed SVG icon paths of the Icons dictionary defined in the same file"
     };
 
+    // Scripts that call the server with GET only (no state change, so no anti-forgery token). Key: file relative to the project root.
+    private static readonly Dictionary<string, string> GetOnlyScripts = new()
+    {
+        ["wwwroot/js/progress.js"] = "reads the three read-only chart endpoints of /Progress with GET"
+    };
+
     // Controllers/actions allowed to skip the anti-forgery check. Empty on purpose.
     private static readonly string[] IgnoreAntiforgeryAllowList = [];
 
@@ -94,6 +100,7 @@ public sealed partial class SourceScanTests
             .Where(f => f.StartsWith("wwwroot/js/"))
             .Where(f => Regex.IsMatch(Read(f), @"fetch\(|\$\.(post|ajax)|XMLHttpRequest"))
             .Where(f => !Read(f).Contains("RequestVerificationToken"))
+            .Where(f => !GetOnlyScripts.ContainsKey(f))
             .ToList();
 
         Assert.IsEmpty(problems, "Scripts that call the server without the anti-forgery token: " + string.Join(", ", problems));
