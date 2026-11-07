@@ -61,7 +61,8 @@ public class AppointmentService(
         // Tell the provider about the new request.
         var clientName = await NameOfAsync(clientId, "A client");
         await notifications.AddAsync(request.ProviderId, NotificationType.Alert,
-            $"{clientName} requested an appointment on {localStart:dd MMM yyyy} at {localStart:HH:mm}.");
+            $"{clientName} requested an appointment on {localStart:dd MMM yyyy} at {localStart:HH:mm}.",
+            relatedType: "Appointment", relatedId: appointment.Id);
 
         return new RequestResult(appointment, null);
     }
@@ -252,9 +253,10 @@ public class AppointmentService(
         await using var transaction = await context.Database.BeginTransactionAsync();
         await context.SaveChangesAsync();
 
-        // AddAsync saves by itself and returns false (instead of throwing) when it cannot.
+        // AddAsync saves by itself and returns Failed (instead of throwing) when it cannot.
         // Leaving here without Commit rolls the whole transaction back.
-        if (!await notifications.AddAsync(notifyUserId, NotificationType.Alert, message))
+        if (await notifications.AddAsync(notifyUserId, NotificationType.Alert, message,
+                relatedType: "Appointment", relatedId: appointmentId) == AddResult.Failed)
             return new TransitionResult(TransitionOutcome.InvalidChange,
                 "The change could not be saved. Please try again.");
 
