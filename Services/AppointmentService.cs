@@ -46,6 +46,13 @@ public class AppointmentService(
         if (request.DurationMinutes is not (30 or 45 or 60))
             return new RequestResult(null, "Duration must be 30, 45 or 60 minutes.");
 
+        // The reason is required and at most 500 characters (it is stored encrypted).
+        var reason = (request.Reason ?? string.Empty).Trim();
+        if (reason.Length == 0)
+            return new RequestResult(null, "Please tell the provider what you would like to discuss.");
+        if (reason.Length > 500)
+            return new RequestResult(null, "The reason can be at most 500 characters.");
+
         // The form time is local time, the database keeps UTC.
         var localStart = DateTime.SpecifyKind(request.Date.Value.ToDateTime(request.Time.Value), DateTimeKind.Local);
         if (localStart <= DateTime.Now)
@@ -72,7 +79,7 @@ public class AppointmentService(
                 ProviderId = request.ProviderId,
                 StartUtc = startUtc,
                 EndUtc = endUtc,
-                ReasonEnc = encryption.Encrypt(request.Reason.Trim())!,   // the reason is stored encrypted
+                ReasonEnc = encryption.Encrypt(reason)!,   // the reason is stored encrypted
                 Status = AppointmentStatus.Pending
             };
 
@@ -173,7 +180,7 @@ public class AppointmentService(
 
         var saved = await context.Appointments.AsNoTracking()
             .Where(a => a.ClientId == clientId)
-            .Select(a => new { a.Id, ProviderName = a.Provider.FullName, a.StartUtc, a.EndUtc, a.Status })
+            .Select(a => new { a.Id, ProviderName = a.Provider.FullName, a.StartUtc, a.EndUtc, a.Status, a.ProviderNote })
             .ToListAsync();
 
         // Build each row once, keeping the UTC times so the lists can be sorted.
@@ -188,7 +195,7 @@ public class AppointmentService(
                 DateTime.SpecifyKind(a.StartUtc, DateTimeKind.Utc).ToLocalTime(),
                 (int)(a.EndUtc - a.StartUtc).TotalMinutes,
                 a.Status,
-                CanCancelNow(a.Status, a.StartUtc, now))
+                CanCancelNow(a.Status, a.StartUtc, now), a.ProviderNote)
         }).ToList();
 
         var upcoming = all.Where(a => IsUpcoming(a.Status, a.EndUtc, now))
@@ -199,7 +206,8 @@ public class AppointmentService(
         return new ClientAppointmentLists(upcoming, past);
     }
 
-    // The provider's Pending requests, and Approved appointments that have not ended yet (the agenda).
+    // The provider's Pending requests that have not ended, and the agenda of Approved appointments.
+    // D3: an Approved appointment stays on the agenda after it ends, until the provider marks it Completed.
     public async Task<ProviderAppointmentLists> GetProviderListsAsync(string providerId)
     {
         var now = DateTime.UtcNow;
@@ -213,14 +221,16 @@ public class AppointmentService(
     private async Task<List<AppointmentRow>> ProviderRowsAsync(string providerId, AppointmentStatus status, DateTime now)
     {
         var rows = await context.Appointments.AsNoTracking()
-            .Where(a => a.ProviderId == providerId && a.Status == status && a.EndUtc > now)
+            .Where(a => a.ProviderId == providerId && a.Status == status
+                        && (status == AppointmentStatus.Approved || a.EndUtc > now))
             .OrderBy(a => a.StartUtc)
             .Select(a => new { a.Id, a.Client.FullName, a.StartUtc, a.EndUtc, a.ReasonEnc, a.Status, a.ProviderNote })
             .ToListAsync();
 
         return rows.Select(a => new AppointmentRow(
             a.Id, a.FullName, DateTime.SpecifyKind(a.StartUtc, DateTimeKind.Utc).ToLocalTime(),
-            (int)(a.EndUtc - a.StartUtc).TotalMinutes, encryption.Decrypt(a.ReasonEnc)!, a.Status, a.ProviderNote)).ToList();
+            (int)(a.EndUtc - a.StartUtc).TotalMinutes, encryption.Decrypt(a.ReasonEnc)!, a.Status, a.ProviderNote,
+            a.Status == AppointmentStatus.Approved && a.StartUtc <= now)).ToList();
     }
 
     // Active Trainers for the provider dropdown (a healthcare professional is a Trainer with a specialty).
