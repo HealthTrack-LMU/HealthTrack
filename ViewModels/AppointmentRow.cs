@@ -11,3 +11,8 @@ public record AppointmentRow(
     string Reason,
     AppointmentStatus Status,
     string? ProviderNote);
+
+// The Trainer's two lists: Pending requests and the agenda of Approved appointments.
+public record ProviderAppointmentLists(
+    IReadOnlyList<AppointmentRow> Pending,
+    IReadOnlyList<AppointmentRow> Agenda);
