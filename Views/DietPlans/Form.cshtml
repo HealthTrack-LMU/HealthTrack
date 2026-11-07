@@ -7,6 +7,7 @@
 
     // Meal type dropdown values (Breakfast, Lunch, ...).
     var mealTypes = Enum.GetValues<MealType>().Select(m => new SelectListItem(m.ToString(), m.ToString())).ToList();
+    ViewData["MealTypes"] = mealTypes;   // read by the _MealRow partial
 }
 
 <partial name="_PageStyles" />
@@ -64,32 +65,7 @@
     <div id="rows" data-rows>
         @for (var i = 0; i < Model.Items.Count; i++)
         {
-            <div class="item-row border rounded p-2 mb-2 bg-white">
-                <div class="row g-2">
-                    <div class="col-md-2">
-                        <label class="form-label small">Meal</label>
-                        @if (Model.Items[i].Id.HasValue) { <input type="hidden" asp-for="Items[i].Id" /> }
-                        <select asp-for="Items[i].MealType" asp-items="mealTypes" class="form-select"></select>
-                        <span asp-validation-for="Items[i].MealType" class="text-danger"></span>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small">Description</label>
-                        <input asp-for="Items[i].Description" class="form-control" />
-                        <span asp-validation-for="Items[i].Description" class="text-danger"></span>
-                    </div>
-                    <div class="col-6 col-md-1">
-                        <label class="form-label small">kcal</label>
-                        <input asp-for="Items[i].Calories" class="form-control" type="number" min="0" max="5000" />
-                        <span asp-validation-for="Items[i].Calories" class="text-danger"></span>
-                    </div>
-                    <div class="col-2 col-md-1"><label class="form-label small">Protein</label><input asp-for="Items[i].ProteinG" class="form-control" type="number" step="0.1" min="0" /></div>
-                    <div class="col-2 col-md-1"><label class="form-label small">Carbs</label><input asp-for="Items[i].CarbsG" class="form-control" type="number" step="0.1" min="0" /></div>
-                    <div class="col-2 col-md-1"><label class="form-label small">Fat</label><input asp-for="Items[i].FatG" class="form-control" type="number" step="0.1" min="0" /></div>
-                    <div class="col-md-2 d-flex align-items-end">
-                        <button type="button" class="btn btn-outline-danger btn-sm" data-remove-row aria-label="Remove meal">Remove</button>
-                    </div>
-                </div>
-            </div>
+            <partial name="_MealRow" for="Items[i]" />
         }
     </div>
     <button type="button" class="btn btn-outline-success btn-sm mb-3" onclick="htAddRow('rows','rowTemplate')">Add meal</button>
@@ -102,24 +78,7 @@
 
 @* Hidden blank row. "Add meal" copies this and the script renumbers it. *@
 <template id="rowTemplate">
-    <div class="item-row border rounded p-2 mb-2 bg-white">
-        <div class="row g-2">
-            <div class="col-md-2">
-                <label class="form-label small">Meal</label>
-                <select name="Items[0].MealType" class="form-select">
-                    @foreach (var m in mealTypes) { <option value="@m.Value">@m.Text</option> }
-                </select>
-            </div>
-            <div class="col-md-3"><label class="form-label small">Description</label><input name="Items[0].Description" class="form-control" /></div>
-            <div class="col-6 col-md-1"><label class="form-label small">kcal</label><input name="Items[0].Calories" class="form-control" type="number" min="0" max="5000" value="0" /></div>
-            <div class="col-2 col-md-1"><label class="form-label small">Protein</label><input name="Items[0].ProteinG" class="form-control" type="number" step="0.1" min="0" /></div>
-            <div class="col-2 col-md-1"><label class="form-label small">Carbs</label><input name="Items[0].CarbsG" class="form-control" type="number" step="0.1" min="0" /></div>
-            <div class="col-2 col-md-1"><label class="form-label small">Fat</label><input name="Items[0].FatG" class="form-control" type="number" step="0.1" min="0" /></div>
-            <div class="col-md-2 d-flex align-items-end">
-                <button type="button" class="btn btn-outline-danger btn-sm" data-remove-row aria-label="Remove meal">Remove</button>
-            </div>
-        </div>
-    </div>
+    @await Html.PartialAsync("_MealRow", new DietPlanItemViewModel(), new ViewDataDictionary(ViewData) { TemplateInfo = { HtmlFieldPrefix = "Items[0]" } })
 </template>
 
 @* Loads the validation scripts and the add/remove row helpers. *@
