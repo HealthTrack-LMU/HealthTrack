@@ -1,177 +1,94 @@
+@model ProgressViewModel
+@using System.Globalization
 @{
-    ViewData["Title"] = "My Progress";
+    ViewData["Title"] = "My progress";
+    var inv = CultureInfo.InvariantCulture;
+    var current = Model.Current;
+
+    // Pill colour per category and gauge marker (BMI 15 to 40 mapped to 0 to 100 percent, clamped). The category itself comes from the service.
+    var pill = current?.Category switch
+    {
+        "Underweight" => "pill-info",
+        "Normal" => "pill-success",
+        "Overweight" => "pill-warning",
+        _ => "pill-danger"
+    };
+    var marker = current is null ? 0 : Math.Clamp((double)(current.Bmi - 15m) / 25d * 100d, 0d, 100d);
 }
 
-<div class="container-fluid mt-4">
-    <h2>My progress</h2>
-    <p class="text-muted">Trends calculated from your logged measurements — never typed in directly[cite: 10, 22, 33].</p>
+<partial name="_PageStyles" />
+<link rel="stylesheet" href="~/css/progress.css" asp-append-version="true" />
 
-    <div class="row">
-        <!-- Weight & BMI Trend Chart Card -->
-        <div class="col-lg-8 mb-4">
-            <div class="card shadow-sm p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="font-weight-bold">Weight & BMI trend</h4>
-                    <div class="btn-group btn-group-toggle" data-toggle="buttons">
-                        <button type="button" class="btn btn-outline-secondary active range-btn" data-days="30">30d</button>
-                        <button type="button" class="btn btn-outline-secondary range-btn" data-days="90">90d</button>
-                        <button type="button" class="btn btn-outline-secondary range-btn" data-days="365">1y</button>
-                    </div>
-                </div>
-                <canvas id="weightTrendChart" height="120"></canvas>
-            </div>
-        </div>
+<div class="page-head">
+    <div>
+        <h2>My progress</h2>
+        <p class="muted">Trends calculated from your logged measurements, never typed in directly.</p>
+    </div>
+</div>
 
-        <!-- Current BMI Tile Card -->
-        <div class="col-lg-4 mb-4">
-            <div class="card shadow-sm p-4 text-center">
-                <h4 class="font-weight-bold mb-3">Current BMI</h4>
-                <h1 class="display-4 font-weight-bold text-dark" id="currentBmiValue">--</h1>
-                <span class="badge badge-success px-3 py-2 mb-3" id="currentBmiCategory">Loading...</span>
-                
-                <div class="progress mb-2" style="height: 10px;">
-                    <div class="bg-info" style="width: 25%"></div>
-                    <div class="bg-success" style="width: 25%"></div>
-                    <div class="bg-warning" style="width: 25%"></div>
-                    <div class="bg-danger" style="width: 25%"></div>
+<div id="progress-page"
+     data-weight-url="@Url.Action("WeightData", "Progress")"
+     data-weekly-url="@Url.Action("WeeklyCaloriesData", "Progress")"
+     data-daily-url="@Url.Action("DailyCaloriesData", "Progress")"
+     data-default-range="@Model.DefaultRange">
+
+    <div class="progress-grid">
+        <section class="card progress-card" aria-labelledby="weight-title">
+            <div class="progress-card-head">
+                <h3 id="weight-title" class="progress-title">Weight &amp; BMI trend</h3>
+                <div class="range-toggle" role="group" aria-label="Weight chart range">
+                    <button type="button" data-range="30" aria-pressed="@(Model.DefaultRange == 30 ? "true" : "false")">30d</button>
+                    <button type="button" data-range="90" aria-pressed="@(Model.DefaultRange == 90 ? "true" : "false")">90d</button>
+                    <button type="button" data-range="365" aria-pressed="@(Model.DefaultRange == 365 ? "true" : "false")">1y</button>
                 </div>
-                <small class="text-muted d-block text-left">
-                    BMI = weight (kg) / height (m)². Calculated from your latest measurement[cite: 22, 42].
-                </small>
             </div>
-        </div>
+            <div class="chart-box chart-tall"><canvas id="weight-chart" role="img" aria-label="Weight and BMI trend chart"></canvas></div>
+            <p class="muted progress-empty" id="weight-empty" hidden></p>
+            <p class="progress-error" id="weight-error" role="alert" hidden></p>
+        </section>
+
+        <section class="card progress-card" aria-labelledby="bmi-title">
+            <h3 id="bmi-title" class="progress-title">Current BMI</h3>
+            @if (current is null)
+            {
+                <p class="muted progress-empty">No measurements yet. Log your weight and height to see your BMI.</p>
+                <a class="btn btn-primary btn-sm" asp-controller="Measurements" asp-action="Create">Add a measurement</a>
+            }
+            else
+            {
+                <div class="bmi-reading">
+                    <div class="bmi-value">@current.Bmi.ToString("0.0", inv)</div>
+                    <span class="pill @pill">@current.Category range</span>
+                </div>
+                <div class="gauge" aria-hidden="true"><div class="marker" style="left:@(marker.ToString("0.##", inv))%"></div></div>
+                <div class="gauge-labels" aria-hidden="true"><span>Under</span><span>Normal</span><span>Over</span><span>Obese</span></div>
+                <p class="muted bmi-note">
+                    BMI = weight (kg) ÷ height (m)². Calculated from your @current.MeasuredOn.ToString("d MMM yyyy", inv) measurement:
+                    @current.WeightKg.ToString("0.0", inv) kg at @current.HeightCm.ToString("0.#", inv) cm.
+                </p>
+            }
+        </section>
     </div>
 
-    <!-- Row for Calorie Charts -->
-    <div class="row mt-4">
-        <!-- Weekly Calories Burned Bar Chart -->
-        <div class="col-lg-6 mb-4">
-            <div class="card shadow-sm p-4">
-                <h4 class="font-weight-bold mb-3">Calories burned per week</h4>
-                <canvas id="weeklyCaloriesChart" height="140"></canvas>
-                <div id="weeklyCaloriesEmpty" class="text-center text-muted py-4" style="display:none;">
-                    No workout logs found for this period[cite: 23].
-                </div>
-            </div>
-        </div>
+    <div class="progress-grid progress-grid-even">
+        <section class="card progress-card" aria-labelledby="weekly-title">
+            <h3 id="weekly-title" class="progress-title">Calories burned per week</h3>
+            <div class="chart-box"><canvas id="weekly-chart" role="img" aria-label="Calories burned per week chart"></canvas></div>
+            <p class="muted progress-empty" id="weekly-empty" hidden>No workout logs in the last 8 weeks.</p>
+            <p class="progress-error" id="weekly-error" role="alert" hidden></p>
+        </section>
 
-        <!-- Daily Calories Consumed vs Target Chart -->
-        <div class="col-lg-6 mb-4">
-            <div class="card shadow-sm p-4">
-                <h4 class="font-weight-bold mb-3">Calories consumed vs target</h4>
-                <canvas id="dailyCaloriesChart" height="140"></canvas>
-                <div id="dailyCaloriesEmpty" class="text-center text-muted py-4" style="display:none;">
-                    No meal logs found for this period[cite: 23].
-                </div>
-            </div>
-        </div>
+        <section class="card progress-card" aria-labelledby="daily-title">
+            <h3 id="daily-title" class="progress-title">Calories consumed per day vs target</h3>
+            <div class="chart-box"><canvas id="daily-chart" role="img" aria-label="Calories consumed per day against the diet target chart"></canvas></div>
+            <p class="muted progress-note" id="daily-note" hidden>No diet plan covers these days, so no target is shown.</p>
+            <p class="muted progress-empty" id="daily-empty" hidden>No meal logs in the last 14 days.</p>
+            <p class="progress-error" id="daily-error" role="alert" hidden></p>
+        </section>
     </div>
 </div>
 
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script>
-        let ctx = document.getElementById('weightTrendChart').getContext('2d');
-        let weightChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: [],
-                datasets: [{
-                    label: 'Weight (kg)',
-                    data: [],
-                    borderColor: '#007bff',
-                    backgroundColor: 'rgba(0, 123, 255, 0.1)',
-                    borderWidth: 2,
-                    fill: true,
-                    tension: 0.1
-                }]
-            },
-            options: {
-                responsive: true,
-                scales: {
-                    y: { beginAtZero: false }
-                }
-            }
-        });
-
-        function loadWeightData(days) {
-            $.get('/Progress/WeightData', { days: days }, function (res) {
-                weightChart.data.labels = res.labels;
-                weightChart.data.datasets[0].data = res.weights;
-                weightChart.update();
-
-                if (res.weights.length > 0) {
-                    let latestBmi = res.bmis[res.bmis.length - 1];
-                    $('#currentBmiValue').text(latestBmi);
-                    
-                    let category = 'Normal';
-                    let badgeClass = 'badge-success';
-                    if (latestBmi < 18.5) {
-                        category = 'Underweight';
-                        badgeClass = 'badge-info';
-                    } else if (latestBmi >= 25.0 && latestBmi <= 29.9) {
-                        category = 'Overweight';
-                        badgeClass = 'badge-warning';
-                    } else if (latestBmi >= 30.0) {
-                        category = 'Obese';
-                        badgeClass = 'badge-danger';
-                    }
-                    $('#currentBmiCategory').text(category + ' range').removeClass().addClass('badge px-3 py-2 mb-3 ' + badgeClass);
-                }
-            });
-        }
-
-        $('.range-btn').click(function() {
-            $('.range-btn').removeClass('active');
-            $(this).addClass('active');
-            loadWeightData($(this).data('days'));
-        });
-
-        loadWeightData(30);
-
-        // Weekly Calories Burned Chart
-        let weeklyCtx = document.getElementById('weeklyCaloriesChart').getContext('2d');
-        let weeklyChart = new Chart(weeklyCtx, {
-            type: 'bar',
-            data: { labels: [], datasets: [{ label: 'Calories Burned (kcal)', data: [], backgroundColor: '#28a745' }] },
-            options: { responsive: true }
-        });
-
-        $.get('/Progress/WeeklyCaloriesData', function (res) {
-            if (res.labels.length === 0) {
-                $('#weeklyCaloriesChart').hide();
-                $('#weeklyCaloriesEmpty').show();
-            } else {
-                weeklyChart.data.labels = res.labels;
-                weeklyChart.data.datasets[0].data = res.data;
-                weeklyChart.update();
-            }
-        });
-
-        // Daily Calories Consumed vs Target Chart
-        let dailyCtx = document.getElementById('dailyCaloriesChart').getContext('2d');
-        let dailyChart = new Chart(dailyCtx, {
-            type: 'line',
-            data: {
-                labels: [],
-                datasets: [
-                    { label: 'Consumed (kcal)', data: [], borderColor: '#dc3545', fill: false },
-                    { label: 'Target (kcal)', data: [], borderColor: '#6c757d', borderDash: [5, 5], fill: false }
-                ]
-            },
-            options: { responsive: true }
-        });
-
-        $.get('/Progress/DailyCaloriesData', function (res) {
-            if (res.labels.length === 0) {
-                $('#dailyCaloriesChart').hide();
-                $('#dailyCaloriesEmpty').show();
-            } else {
-                dailyChart.data.labels = res.labels;
-                dailyChart.data.datasets[0].data = res.consumed;
-                dailyChart.data.datasets[1].data = res.target;
-                dailyChart.update();
-            }
-        });
-    </script>
+    <script src="~/lib/chartjs/dist/chart.umd.js"></script>
+    <script src="~/js/progress.js" asp-append-version="true"></script>
 }
