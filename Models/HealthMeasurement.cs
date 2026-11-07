@@ -31,22 +31,22 @@ public class HealthMeasurement
 
     public ApplicationUser Client { get; set; } = null!;
 
+    /// <summary>The single BMI formula (BR-06, Appendix C.2): kg / (cm / 100)^2, one decimal, midpoints away from zero; 0 when height is not positive.</summary>
+    public static decimal CalculateBmi(decimal weightKg, decimal heightCm)
+    {
+        if (heightCm <= 0)
+        {
+            return 0m;
+        }
+
+        var heightM = heightCm / 100m;
+        return Math.Round(weightKg / (heightM * heightM), 1, MidpointRounding.AwayFromZero);
+    }
+
     /// <summary>
     /// Body Mass Index = weight (kg) / height (m) squared, rounded to one decimal place with
     /// midpoints away from zero (BR-06, Appendix C.2). Computed, never stored; 0 when height is not positive.
     /// </summary>
     [NotMapped]
-    public decimal Bmi
-    {
-        get
-        {
-            if (HeightCm <= 0)
-            {
-                return 0m;
-            }
-
-            var heightM = HeightCm / 100m;
-            return Math.Round(WeightKg / (heightM * heightM), 1, MidpointRounding.AwayFromZero);
-        }
-    }
+    public decimal Bmi => CalculateBmi(WeightKg, HeightCm);
 }
