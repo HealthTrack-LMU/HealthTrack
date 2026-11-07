@@ -172,6 +172,45 @@ public class AppointmentService(
         return new ClientAppointmentLists(upcoming, past);
     }
 
+    // The provider's Pending requests, and Approved appointments that have not ended yet (the agenda).
+    public async Task<ProviderAppointmentLists> GetProviderListsAsync(string providerId)
+    {
+        var now = DateTime.UtcNow;
+
+        var pending = await ProviderRowsAsync(providerId, AppointmentStatus.Pending, now);
+        var agenda = await ProviderRowsAsync(providerId, AppointmentStatus.Approved, now);
+        return new ProviderAppointmentLists(pending, agenda);
+    }
+
+    // One provider list: filtered and ordered in the database, then decrypted and converted to local time.
+    private async Task<List<AppointmentRow>> ProviderRowsAsync(string providerId, AppointmentStatus status, DateTime now)
+    {
+        var rows = await context.Appointments.AsNoTracking()
+            .Where(a => a.ProviderId == providerId && a.Status == status && a.EndUtc > now)
+            .OrderBy(a => a.StartUtc)
+            .Select(a => new { a.Id, a.Client.FullName, a.StartUtc, a.EndUtc, a.ReasonEnc, a.Status, a.ProviderNote })
+            .ToListAsync();
+
+        return rows.Select(a => new AppointmentRow(
+            a.Id, a.FullName, DateTime.SpecifyKind(a.StartUtc, DateTimeKind.Utc).ToLocalTime(),
+            (int)(a.EndUtc - a.StartUtc).TotalMinutes, encryption.Decrypt(a.ReasonEnc)!, a.Status, a.ProviderNote)).ToList();
+    }
+
+    // Active Trainers for the provider dropdown (a healthcare professional is a Trainer with a specialty).
+    public async Task<IReadOnlyList<ProviderOption>> GetProvidersAsync()
+    {
+        var trainers = await (
+            from ur in context.UserRoles
+            join r in context.Roles on ur.RoleId equals r.Id
+            join u in context.Users on ur.UserId equals u.Id
+            where r.Name == AppRoles.Trainer && u.IsActive
+            orderby u.FullName
+            select new { u.Id, u.FullName, u.Specialty }).AsNoTracking().ToListAsync();
+
+        return trainers.Select(t => new ProviderOption(
+            t.Id, string.IsNullOrWhiteSpace(t.Specialty) ? t.FullName : $"{t.FullName}, {t.Specialty}")).ToList();
+    }
+
     // Change the date, time and note. The length stays the same. Only Pending or Approved can be updated.
     public async Task<TransitionResult> UpdateAsync(
         int appointmentId, string providerId, DateOnly date, TimeOnly time, string? note)
