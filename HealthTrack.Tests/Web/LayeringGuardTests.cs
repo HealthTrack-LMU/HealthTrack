@@ -35,4 +35,18 @@ public class LayeringGuardTests
 
         Assert.IsEmpty(offenders, string.Join("; ", offenders));
     }
+
+    // Appointment queries and decryption live in AppointmentService; the controller only calls it.
+    [TestMethod]
+    public void AppointmentsController_DoesNotTakeDbContextOrEncryption()
+    {
+        var controller = typeof(Program).Assembly.GetTypes().Single(t => t.Name == "AppointmentsController");
+
+        var offenders = controller.GetConstructors().SelectMany(c => c.GetParameters())
+            .Where(p => p.ParameterType == typeof(HealthTrack.Data.ApplicationDbContext) || p.ParameterType == typeof(IEncryptionService))
+            .Select(p => $"{controller.Name} takes {p.ParameterType.Name}")
+            .ToList();
+
+        Assert.IsEmpty(offenders, string.Join("; ", offenders));
+    }
 }
