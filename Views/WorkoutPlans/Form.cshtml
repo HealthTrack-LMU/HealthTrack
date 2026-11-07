@@ -68,10 +68,14 @@
         @for (var i = 0; i < Model.Items.Count; i++)
         {
             <div class="item-row">
+                @* Row-level message, for example "Enter reps or a duration for this exercise." *@
+                <span asp-validation-for="Items[i]" class="text-danger d-block"></span>
                 <div class="row g-2">
                     <div class="col-md-2">
                         <label class="form-label small">Day</label>
+                        @if (Model.Items[i].Id.HasValue) { <input type="hidden" asp-for="Items[i].Id" /> }
                         <select asp-for="Items[i].DayOfWeek" asp-items="dayItems" class="form-select"></select>
+                        <span asp-validation-for="Items[i].DayOfWeek" class="text-danger"></span>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small">Exercise</label>
