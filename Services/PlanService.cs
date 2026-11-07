@@ -57,12 +57,13 @@ public class PlanService(
         await scope.CanAccessClientAsync(clientId)
         && await context.Users.AnyAsync(u => u.Id == clientId && u.IsActive);
 
-    // The client of a plan this trainer wrote and may still access, or null (missing and not-allowed look the same).
+    // The client of an ACTIVE plan this trainer wrote and may still access, or null.
+    // Missing, not-yours and archived all look the same (archived plans are read-only, REQ-FUNC-5.3).
     public async Task<string?> FindEditableWorkoutClientIdAsync(int id)
     {
         var me = scope.UserId;
         var clientId = await context.WorkoutPlans.AsNoTracking()
-            .Where(p => p.Id == id && p.TrainerId == me).Select(p => p.ClientId).FirstOrDefaultAsync();
+            .Where(p => p.Id == id && p.TrainerId == me && p.IsActive).Select(p => p.ClientId).FirstOrDefaultAsync();
         return clientId is not null && await scope.CanAccessClientAsync(clientId) ? clientId : null;
     }
 
@@ -70,7 +71,7 @@ public class PlanService(
     {
         var me = scope.UserId;
         var clientId = await context.DietPlans.AsNoTracking()
-            .Where(p => p.Id == id && p.TrainerId == me).Select(p => p.ClientId).FirstOrDefaultAsync();
+            .Where(p => p.Id == id && p.TrainerId == me && p.IsActive).Select(p => p.ClientId).FirstOrDefaultAsync();
         return clientId is not null && await scope.CanAccessClientAsync(clientId) ? clientId : null;
     }
 
@@ -79,7 +80,7 @@ public class PlanService(
     {
         var me = scope.UserId;
         var plan = await context.WorkoutPlans.AsNoTracking().Include(p => p.Items)
-            .FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+            .FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me && p.IsActive);
         if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return null;
 
         return new WorkoutPlanViewModel
@@ -92,7 +93,7 @@ public class PlanService(
             EndDate = plan.EndDate,
             Items = plan.Items.OrderBy(i => i.DayOfWeek).Select(i => new WorkoutPlanItemViewModel
             {
-                DayOfWeek = i.DayOfWeek, ExerciseName = i.ExerciseName, Sets = i.Sets, Reps = i.Reps,
+                Id = i.Id, DayOfWeek = i.DayOfWeek, ExerciseName = i.ExerciseName, Sets = i.Sets, Reps = i.Reps,
                 DurationMinutes = i.DurationMinutes, Notes = i.Notes
             }).ToList()
         };
@@ -102,7 +103,7 @@ public class PlanService(
     {
         var me = scope.UserId;
         var plan = await context.DietPlans.AsNoTracking().Include(p => p.Items)
-            .FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+            .FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me && p.IsActive);
         if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return null;
 
         return new DietPlanViewModel
@@ -115,7 +116,7 @@ public class PlanService(
             EndDate = plan.EndDate,
             Items = plan.Items.OrderBy(i => i.MealType).Select(i => new DietPlanItemViewModel
             {
-                MealType = i.MealType, Description = i.Description, Calories = i.Calories,
+                Id = i.Id, MealType = i.MealType, Description = i.Description, Calories = i.Calories,
                 ProteinG = i.ProteinG, CarbsG = i.CarbsG, FatG = i.FatG
             }).ToList()
         };
@@ -139,12 +140,11 @@ public class PlanService(
     public async Task<ServiceResult> EditWorkoutPlanAsync(int id, WorkoutPlanViewModel vm)
     {
         var me = scope.UserId;
-        var plan = await context.WorkoutPlans.Include(p => p.Items).FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+        var plan = await context.WorkoutPlans.Include(p => p.Items).FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me && p.IsActive);
         if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return ServiceResult.Forbidden();
 
-        context.WorkoutPlanItems.RemoveRange(plan.Items);
-        plan.Items.Clear();
-        ApplyWorkout(plan, vm);
+        ApplyWorkoutHeader(plan, vm);
+        SyncItems(plan.Items, vm.Items, i => i.Id, r => r.Id, context.WorkoutPlanItems.RemoveRange, ApplyWorkoutItem);
         return await SaveWithAlertAsync(plan.ClientId, "WorkoutPlan", () => plan.Id,
             $"Your workout plan was updated: {plan.Title}.", "WorkoutPlanEdited");
     }
@@ -163,12 +163,11 @@ public class PlanService(
     public async Task<ServiceResult> EditDietPlanAsync(int id, DietPlanViewModel vm)
     {
         var me = scope.UserId;
-        var plan = await context.DietPlans.Include(p => p.Items).FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
+        var plan = await context.DietPlans.Include(p => p.Items).FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me && p.IsActive);
         if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return ServiceResult.Forbidden();
 
-        context.DietPlanItems.RemoveRange(plan.Items);
-        plan.Items.Clear();
-        ApplyDiet(plan, vm);
+        ApplyDietHeader(plan, vm);
+        SyncItems(plan.Items, vm.Items, i => i.Id, r => r.Id, context.DietPlanItems.RemoveRange, ApplyDietItem);
         return await SaveWithAlertAsync(plan.ClientId, "DietPlan", () => plan.Id,
             $"Your diet plan was updated: {plan.Title}.", "DietPlanEdited");
     }
@@ -180,6 +179,7 @@ public class PlanService(
         var me = scope.UserId;
         var plan = await context.WorkoutPlans.FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
         if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return ServiceResult.Forbidden();
+        if (!plan.IsActive) return ServiceResult.Ok(plan.Id);   // already archived: harmless no-op, no second audit row
 
         plan.IsActive = false;
         return await SaveArchiveAsync("WorkoutPlanArchived", plan.Id);
@@ -190,6 +190,7 @@ public class PlanService(
         var me = scope.UserId;
         var plan = await context.DietPlans.FirstOrDefaultAsync(p => p.Id == id && p.TrainerId == me);
         if (plan is null || !await scope.CanAccessClientAsync(plan.ClientId)) return ServiceResult.Forbidden();
+        if (!plan.IsActive) return ServiceResult.Ok(plan.Id);   // already archived: harmless no-op, no second audit row
 
         plan.IsActive = false;
         return await SaveArchiveAsync("DietPlanArchived", plan.Id);
@@ -197,46 +198,97 @@ public class PlanService(
 
     // ---- Helpers ----
 
-    // Copy the form values into the workout plan (header, then every exercise row).
+    // Copy the form values into a new workout plan (header, then every exercise row).
     private static void ApplyWorkout(WorkoutPlan plan, WorkoutPlanViewModel vm)
+    {
+        ApplyWorkoutHeader(plan, vm);
+        foreach (var row in vm.Items)
+        {
+            var item = new WorkoutPlanItem();
+            ApplyWorkoutItem(item, row);
+            plan.Items.Add(item);
+        }
+    }
+
+    private static void ApplyWorkoutHeader(WorkoutPlan plan, WorkoutPlanViewModel vm)
     {
         plan.Title = vm.Title.Trim();
         plan.Goal = string.IsNullOrWhiteSpace(vm.Goal) ? null : vm.Goal.Trim();
         plan.StartDate = vm.StartDate!.Value;
         plan.EndDate = vm.EndDate!.Value;
-        foreach (var i in vm.Items)
+    }
+
+    private static void ApplyWorkoutItem(WorkoutPlanItem item, WorkoutPlanItemViewModel row)
+    {
+        item.DayOfWeek = row.DayOfWeek;
+        item.ExerciseName = row.ExerciseName.Trim();
+        item.Sets = row.Sets;
+        item.Reps = row.Reps;
+        item.DurationMinutes = row.DurationMinutes;
+        item.Notes = string.IsNullOrWhiteSpace(row.Notes) ? null : row.Notes.Trim();
+    }
+
+    // Copy the form values into a new diet plan and add one item per meal row.
+    private static void ApplyDiet(DietPlan plan, DietPlanViewModel vm)
+    {
+        ApplyDietHeader(plan, vm);
+        foreach (var row in vm.Items)
         {
-            plan.Items.Add(new WorkoutPlanItem
-            {
-                DayOfWeek = i.DayOfWeek,
-                ExerciseName = i.ExerciseName.Trim(),
-                Sets = i.Sets,
-                Reps = i.Reps,
-                DurationMinutes = i.DurationMinutes,
-                Notes = string.IsNullOrWhiteSpace(i.Notes) ? null : i.Notes.Trim()
-            });
+            var item = new DietPlanItem();
+            ApplyDietItem(item, row);
+            plan.Items.Add(item);
         }
     }
 
-    // Copy the form values into the diet plan and add one item per meal row.
-    private static void ApplyDiet(DietPlan plan, DietPlanViewModel vm)
+    private static void ApplyDietHeader(DietPlan plan, DietPlanViewModel vm)
     {
         plan.Title = vm.Title.Trim();
         plan.DailyCalorieTarget = vm.DailyCalorieTarget!.Value;
         plan.StartDate = vm.StartDate!.Value;
         plan.EndDate = vm.EndDate!.Value;
-        foreach (var i in vm.Items)
+    }
+
+    private static void ApplyDietItem(DietPlanItem item, DietPlanItemViewModel row)
+    {
+        item.MealType = row.MealType;
+        item.Description = row.Description.Trim();
+        item.Calories = row.Calories;
+        item.ProteinG = row.ProteinG;
+        item.CarbsG = row.CarbsG;
+        item.FatG = row.FatG;
+    }
+
+    // Updates a plan's items in place so logs keep their link. A posted row whose Id is one of THIS plan's
+    // already loaded items updates that item. A row with no Id, an unknown Id (for example another plan's;
+    // it is never looked up) or a repeated Id becomes a new item. Loaded items that were not posted are
+    // removed (their logs keep existing with a null link).
+    private static void SyncItems<TItem, TRow>(
+        ICollection<TItem> items, IEnumerable<TRow> rows, Func<TItem, int> itemId, Func<TRow, int?> rowId,
+        Action<IEnumerable<TItem>> remove, Action<TItem, TRow> apply)
+        where TItem : class, new()
+    {
+        var byId = items.ToDictionary(itemId);
+        var kept = new HashSet<int>();
+        var added = new List<TItem>();
+
+        foreach (var row in rows)
         {
-            plan.Items.Add(new DietPlanItem
+            if (rowId(row) is { } id && byId.TryGetValue(id, out var existing) && kept.Add(id))
             {
-                MealType = i.MealType,
-                Description = i.Description.Trim(),
-                Calories = i.Calories,
-                ProteinG = i.ProteinG,
-                CarbsG = i.CarbsG,
-                FatG = i.FatG
-            });
+                apply(existing, row);
+            }
+            else
+            {
+                var created = new TItem();
+                apply(created, row);
+                added.Add(created);
+            }
         }
+
+        var removed = byId.Where(p => !kept.Contains(p.Key)).Select(p => p.Value).ToList();
+        remove(removed);
+        foreach (var item in removed) items.Remove(item);
+        foreach (var item in added) items.Add(item);
     }
 
     // Saves the staged plan, its alert to the client and the audit row in ONE transaction (REQ-NF-RELY-5.4).
