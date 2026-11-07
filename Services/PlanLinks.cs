@@ -6,7 +6,7 @@ namespace HealthTrack.Services;
 
 // Plan items a Client can link a log to (REQ-FUNC-5.9). Only the client's own active plans are offered,
 // so ProgressService.GetAdherence counts the log and a client cannot link to someone else's plan.
-public static class PlanLinks
+internal static class PlanLinks
 {
     // Workout plan items planned for today. keepId stays in the list so an edited log keeps its link.
     public static async Task<List<SelectListItem>> WorkoutItemsAsync(
