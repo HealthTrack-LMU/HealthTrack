@@ -16,7 +16,7 @@ namespace HealthTrack.Controllers
             if (scope.UserId is not { } userId) return Challenge();
 
             var result = await notifications.GetPageAsync(userId, page);
-            return View(new NotificationListViewModel(result.Items, result.Page, result.Pages));
+            return View(new NotificationListViewModel(result.Items, result.Page, result.Pages, result.UnreadCount));
         }
 
         // Marks one of the user's own notifications as read. Someone else's id changes nothing and shows no hint.
