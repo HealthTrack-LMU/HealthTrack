@@ -61,7 +61,7 @@ public sealed class PlanAlertAtomicityTests
     private static List<KeyValuePair<string, string>> WorkoutForm(string clientId, string title) =>
     [
         new("ClientId", clientId), new("Title", title), new("StartDate", "2026-11-01"), new("EndDate", "2026-11-28"),
-        new("Items[0].DayOfWeek", "Monday"), new("Items[0].ExerciseName", "Squats")
+        new("Items[0].DayOfWeek", "Monday"), new("Items[0].ExerciseName", "Squats"), new("Items[0].Reps", "10")
     ];
 
     private static List<KeyValuePair<string, string>> DietForm(string clientId, string title) =>
