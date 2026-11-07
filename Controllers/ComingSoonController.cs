@@ -10,12 +10,6 @@ namespace HealthTrack.Controllers;
 /// </summary>
 public class ComingSoonController : Controller
 {
-
-
-    [HttpGet("/Reports"), Authorize(Roles = $"{AppRoles.Trainer},{AppRoles.Administrator}")]
-    public IActionResult Reports() => Soon("Reports", "reports");
-
-
     // Stand-in for the assigned-client detail page (BR-03 ownership check arrives with the real controller).
     [HttpGet("/Trainer/Client/{id}"), Authorize(Roles = AppRoles.Trainer)]
     public IActionResult TrainerClient(string id) => Soon("Client detail", "clients");
