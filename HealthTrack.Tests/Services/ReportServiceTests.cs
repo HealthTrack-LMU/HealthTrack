@@ -1,53 +1,43 @@
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using HealthTrack.Services;
-using HealthTrack.Models;
-using System.Collections.Generic;
-using System.Linq;
 
-namespace HealthTrack.Tests.Services
+namespace HealthTrack.Tests.Services;
+
+/// <summary>Pure parts of ReportService; the queries are covered by ReportServiceQueryTests.</summary>
+[TestClass]
+public class ReportServiceTests
 {
-    [TestClass]
-    public class ReportServiceTests
+    [TestMethod]
+    public void ExportClientPerformanceCsv_ThreeRows_ReturnsHeaderAndThreeDataRows()
     {
-        [TestMethod]
-        public void GetPopularRoutines_RanksByCountDescending()
+        var data = new List<ClientPerformanceDto>
         {
-            var logs = new List<WorkoutLog>
-            {
-                new WorkoutLog { ExerciseName = "Lunge" },
-                new WorkoutLog { ExerciseName = "Squat" },
-                new WorkoutLog { ExerciseName = "Squat" },
-                new WorkoutLog { ExerciseName = "Lunge" },
-                new WorkoutLog { ExerciseName = "Squat" },
-                new WorkoutLog { ExerciseName = "Squat" },
-                new WorkoutLog { ExerciseName = "Squat" }
-            };
+            new() { ClientName = "Client A", AdherencePercentage = 80, AdherenceDisplay = "80%", WeightChangeKg = -1.0m, WorkoutsCount = 5, CaloriesBurned = 1500 },
+            new() { ClientName = "Client B", AdherencePercentage = 90, AdherenceDisplay = "90%", WeightChangeKg = -0.5m, WorkoutsCount = 6, CaloriesBurned = 1800 },
+            new() { ClientName = "Client C", AdherenceDisplay = "No plan", WeightChangeKg = null, WorkoutsCount = 3, CaloriesBurned = 900 }
+        };
 
-            var ranked = ReportService.RankPopularRoutines(logs);
+        var csvBytes = ReportService.GenerateClientPerformanceCsv(data);
+        var csvString = System.Text.Encoding.UTF8.GetString(csvBytes);
+        var lines = csvString.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
 
-            Assert.HasCount(2, ranked);
-            Assert.AreEqual("Squat", ranked.First().ExerciseName);
-            Assert.AreEqual(5, ranked.First().Count);
-            Assert.AreEqual("Lunge", ranked.Last().ExerciseName);
-            Assert.AreEqual(2, ranked.Last().Count);
-        }
+        Assert.HasCount(4, lines);
+        Assert.Contains("Client", lines[0]);
+        Assert.Contains("-1.0 kg", lines[1]);
+        Assert.Contains("n/a", lines[3]);
+    }
 
-        [TestMethod]
-        public void ExportClientPerformanceCsv_ThreeRows_ReturnsHeaderAndThreeDataRows()
-        {
-            var data = new List<ClientPerformanceDto>
-            {
-                new ClientPerformanceDto { ClientName = "Client A", Adherence = "80%", WeightChange = "-1.0 kg", WorkoutsCount = 5, CaloriesBurned = 1500 },
-                new ClientPerformanceDto { ClientName = "Client B", Adherence = "90%", WeightChange = "-0.5 kg", WorkoutsCount = 6, CaloriesBurned = 1800 },
-                new ClientPerformanceDto { ClientName = "Client C", Adherence = "70%", WeightChange = "+0.2 kg", WorkoutsCount = 3, CaloriesBurned = 900 }
-            };
+    [TestMethod]
+    [DataRow(0.8, "+0.8 kg")]
+    [DataRow(-1.2, "-1.2 kg")]
+    [DataRow(0.0, "0.0 kg")]
+    public void WeightChangeDisplay_FormatsSignedKilograms(double change, string expected)
+    {
+        Assert.AreEqual(expected, new ClientPerformanceDto { WeightChangeKg = (decimal)change }.WeightChangeDisplay);
+    }
 
-            var csvBytes = ReportService.GenerateClientPerformanceCsv(data);
-            var csvString = System.Text.Encoding.UTF8.GetString(csvBytes);
-            var lines = csvString.Split(new[] { "\r\n", "\n" }, System.StringSplitOptions.RemoveEmptyEntries);
-
-            Assert.HasCount(4, lines);
-            StringAssert.Contains(lines[0], "Client");
-        }
+    [TestMethod]
+    public void WeightChangeDisplay_NoChangeValue_IsNotAvailable()
+    {
+        Assert.AreEqual("n/a", new ClientPerformanceDto { WeightChangeKg = null }.WeightChangeDisplay);
     }
 }
