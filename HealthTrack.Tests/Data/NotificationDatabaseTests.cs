@@ -107,4 +107,65 @@ public sealed class NotificationDatabaseTests
             Assert.AreEqual(1, verify.Notifications.Count(n => n.UserId == userId && n.ReminderKey == key), key);
         }
     }
+
+    // Real users, one Approved appointment 23 h away, an active workout item for today and one meal item.
+    private (string UserId, int Appointment) SeedReminderData(DateTime now)
+    {
+        var client = AddUser("remclient");
+        var provider = AddUser("remprovider");
+        var today = DateOnly.FromDateTime(now);
+        using var context = NewContext();
+        var appointment = new Appointment
+        {
+            ClientId = client, ProviderId = provider, StartUtc = now.AddHours(23), EndUtc = now.AddHours(24),
+            Status = AppointmentStatus.Approved, ReasonEnc = "enc"
+        };
+        context.Appointments.Add(appointment);
+        var workout = new WorkoutPlan { ClientId = client, TrainerId = provider, Title = "Plan", StartDate = today, EndDate = today.AddDays(7) };
+        workout.Items.Add(new WorkoutPlanItem { DayOfWeek = today.DayOfWeek, ExerciseName = "Squats" });
+        context.WorkoutPlans.Add(workout);
+        var diet = new DietPlan { ClientId = client, TrainerId = provider, Title = "Diet", DailyCalorieTarget = 2000, StartDate = today, EndDate = today.AddDays(7) };
+        diet.Items.Add(new DietPlanItem { MealType = MealType.Lunch, Description = "Salad" });
+        context.DietPlans.Add(diet);
+        context.SaveChanges();
+        return (client, appointment.Id);
+    }
+
+    private static readonly DateTime Now = DateTime.UtcNow;
+
+    // 16. Three sequential generations on the real database: one row per key.
+    [TestMethod]
+    public async Task GivenRealDatabase_WhenGeneratedThreeTimes_ThenExactlyOneRowPerKey()
+    {
+        var (userId, _) = SeedReminderData(Now);
+
+        for (var i = 0; i < 3; i++)
+        {
+            using var context = NewContext();
+            await new NotificationService(context, null, TimeProvider.System).GenerateDueRemindersAsync(userId, Now);
+        }
+
+        using var verify = NewContext();
+        var keys = verify.Notifications.Where(n => n.UserId == userId).Select(n => n.ReminderKey).ToList();
+        Assert.HasCount(3, keys);   // APPT-24, WORKOUT, MEAL
+        Assert.HasCount(3, keys.Distinct().ToList());
+    }
+
+    // 17. Two requests at once (separate contexts): no exception, one row per key.
+    [TestMethod]
+    public async Task GivenTwoConcurrentGenerations_WhenSameUser_ThenNeitherThrowsAndOneRowPerKey()
+    {
+        var (userId, _) = SeedReminderData(Now);
+        using var contextA = NewContext();
+        using var contextB = NewContext();
+
+        await Task.WhenAll(
+            Task.Run(() => new NotificationService(contextA, null, TimeProvider.System).GenerateDueRemindersAsync(userId, Now)),
+            Task.Run(() => new NotificationService(contextB, null, TimeProvider.System).GenerateDueRemindersAsync(userId, Now)));
+
+        using var verify = NewContext();
+        var keys = verify.Notifications.Where(n => n.UserId == userId).Select(n => n.ReminderKey).ToList();
+        Assert.HasCount(3, keys);
+        Assert.HasCount(3, keys.Distinct().ToList());
+    }
 }
