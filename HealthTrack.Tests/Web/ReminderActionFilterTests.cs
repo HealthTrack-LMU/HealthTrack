@@ -29,9 +29,10 @@ public sealed class ReminderActionFilterTests
         new(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase("HealthTrack_FilterTests_" + Guid.NewGuid()).Options);
 
-    private static ActionExecutingContext ContextFor(ClaimsPrincipal user)
+    private static ActionExecutingContext ContextFor(ClaimsPrincipal user, string method = "GET")
     {
         var http = new DefaultHttpContext { User = user };
+        http.Request.Method = method;
         var action = new ActionContext(http, new RouteData(), new ActionDescriptor());
         return new ActionExecutingContext(action, [], new Dictionary<string, object?>(), new object());
     }
@@ -101,5 +102,33 @@ public sealed class ReminderActionFilterTests
 
         Assert.IsTrue(nextCalled);
         Assert.IsTrue(logs.Entries.Any(e => e.Level == LogLevel.Error && e.Exception is not null));
+    }
+
+    // Reminders are generated for page loads (GET) only; a POST never runs the generator, but always continues.
+    [TestMethod]
+    [DataRow("GET", 1)]
+    [DataRow("POST", 0)]
+    [DataRow("PUT", 0)]
+    [DataRow("PATCH", 0)]
+    [DataRow("DELETE", 0)]
+    public async Task GivenAnHttpMethod_WhenFilterRuns_ThenRemindersAreGeneratedOnlyForGetAndNextIsAlwaysCalled(string method, int expectedRows)
+    {
+        using var db = NewContext();
+        await SeedAppointmentAsync(db);
+
+        var nextCalled = await RunAsync(FilterFor(db, new TestLoggerProvider()), ContextFor(SignedIn(), method));
+
+        Assert.IsTrue(nextCalled);
+        Assert.AreEqual(expectedRows, await db.Notifications.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task GivenAPostAndAThrowingService_WhenFilterRuns_ThenNextIsStillCalled()
+    {
+        var db = NewContext();
+        var filter = FilterFor(db, new TestLoggerProvider());
+        db.Dispose();
+
+        Assert.IsTrue(await RunAsync(filter, ContextFor(SignedIn(), "POST")));
     }
 }
