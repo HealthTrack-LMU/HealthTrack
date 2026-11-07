@@ -1,9 +1,7 @@
 @using HealthTrack.Models
-@using Microsoft.AspNetCore.Mvc.Rendering
 @model AppointmentRequestViewModel
 @{
     ViewData["Title"] = "Request an appointment";
-    var providers = (List<SelectListItem>)ViewBag.Providers;
 }
 
 <partial name="_PageStyles" />
@@ -13,49 +11,12 @@
         <h2 class="h4 mb-3">Request an appointment</h2>
 
         <form asp-action="Create" method="post" novalidate>
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <partial name="_RequestForm" model="Model" />
 
-            <div class="mb-3">
-                <label asp-for="ProviderId" class="form-label"></label>
-                <select asp-for="ProviderId" asp-items="providers" class="form-control">
-                    <option value="">Choose a provider</option>
-                </select>
-                <span asp-validation-for="ProviderId" class="text-danger"></span>
+            <div class="mt-3">
+                <button type="submit" class="btn btn-primary">Send request</button>
+                <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
             </div>
-
-            <div class="row">
-                <div class="col-md-6 mb-3">
-                    <label asp-for="Date" class="form-label"></label>
-                    @* min stops the date picker from choosing a past day *@
-                    <input asp-for="Date" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                    <span asp-validation-for="Date" class="text-danger"></span>
-                </div>
-                <div class="col-md-6 mb-3">
-                    <label asp-for="Time" class="form-label"></label>
-                    <input asp-for="Time" class="form-control" />
-                    <span asp-validation-for="Time" class="text-danger"></span>
-                </div>
-            </div>
-
-            <div class="mb-3">
-                <label asp-for="DurationMinutes" class="form-label"></label>
-                <select asp-for="DurationMinutes" class="form-control">
-                    <option value="30">30 minutes</option>
-                    <option value="45">45 minutes</option>
-                    <option value="60">60 minutes</option>
-                </select>
-                <span asp-validation-for="DurationMinutes" class="text-danger"></span>
-            </div>
-
-            <div class="mb-3">
-                <label asp-for="Reason" class="form-label"></label>
-                <textarea asp-for="Reason" class="form-control" rows="3" maxlength="500"
-                          placeholder="What would you like to discuss?"></textarea>
-                <span asp-validation-for="Reason" class="text-danger"></span>
-            </div>
-
-            <button type="submit" class="btn btn-primary">Send request</button>
-            <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
         </form>
     </div>
 </div>
