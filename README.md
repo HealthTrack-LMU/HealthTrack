@@ -224,7 +224,7 @@ Details and the per-feature checklist are in [docs/security-checklist.md](docs/s
   dotnet user-secrets set "Smtp:EnableSsl" "true" --project HealthTrack.csproj
   ```
 
-  A mail that cannot be sent never stops a page or the in-app reminder (SMTP timeout 5 seconds).
+  A mail that cannot be sent never stops a page or the in-app reminder (the whole send is cut off after 5 seconds).
 
 ## Project structure
 
