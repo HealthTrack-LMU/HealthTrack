@@ -56,6 +56,7 @@ public sealed class ReminderActionFilterTests
 
     private static async Task SeedAppointmentAsync(ApplicationDbContext db)
     {
+        db.Users.Add(new ApplicationUser { Id = UserId, UserName = UserId, FullName = UserId });   // flags default to on
         db.Appointments.Add(new Appointment
         {
             Id = 7, ClientId = UserId, StartUtc = Now.AddHours(23), Status = AppointmentStatus.Approved
