@@ -110,6 +110,15 @@ public sealed class ReminderLifecycleTests
     public async Task GivenReminderExists_WhenTheAppointmentEnds_ThenRemindersAreRemovedAndTheAlertStays(string how)
     {
         using var s = await Setup.CreateAsync();
+        if (how == "ProviderCompletes")
+        {
+            // Only a started appointment can be completed (D2). The reminders were already generated above.
+            var started = DateTime.UtcNow.AddMinutes(-10);
+            var saved = await s.Db.Appointments.SingleAsync(a => a.Id == s.AppointmentId);
+            saved.StartUtc = started;
+            saved.EndUtc = started.AddMinutes(45);
+            await s.Db.SaveChangesAsync();
+        }
 
         var result = how switch
         {
