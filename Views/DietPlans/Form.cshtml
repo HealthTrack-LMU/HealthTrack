@@ -68,7 +68,9 @@
                 <div class="row g-2">
                     <div class="col-md-2">
                         <label class="form-label small">Meal</label>
+                        @if (Model.Items[i].Id.HasValue) { <input type="hidden" asp-for="Items[i].Id" /> }
                         <select asp-for="Items[i].MealType" asp-items="mealTypes" class="form-select"></select>
+                        <span asp-validation-for="Items[i].MealType" class="text-danger"></span>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small">Description</label>
