@@ -119,6 +119,39 @@ public sealed class AppointmentRequestRulesTests
         Assert.AreEqual(0, await a.CountAsync());
     }
 
+    // ---- Reason (required, at most 500 characters) ----
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("   ")]
+    [DataRow("a")]   // replaced below by 501 characters
+    public async Task GivenBadReason_WhenRequested_ThenItIsRefusedAndNothingIsSavedOrNotified(string reason)
+    {
+        using var a = await Arrangement.CreateAsync();
+        if (reason == "a") reason = new string('x', 501);
+        var request = a.Request(Tomorrow, new TimeOnly(10, 0));
+        request.Reason = reason;
+
+        var result = await a.Service.RequestAsync(a.ClientId, request);
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(result.Error));
+        Assert.AreEqual(0, await a.CountAsync());
+        Assert.IsFalse(await a.ProviderNotifiedAsync());
+    }
+
+    [TestMethod]
+    public async Task GivenReasonOf500Characters_WhenRequested_ThenItIsSaved()
+    {
+        using var a = await Arrangement.CreateAsync();
+        var request = a.Request(Tomorrow, new TimeOnly(10, 0));
+        request.Reason = new string('x', 500);
+
+        var result = await a.Service.RequestAsync(a.ClientId, request);
+
+        Assert.IsTrue(result.Succeeded, result.Error);
+    }
+
     // ---- Overlap with an Approved appointment (D1) ----
 
     [TestMethod]
