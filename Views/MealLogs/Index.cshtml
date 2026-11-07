@@ -6,7 +6,7 @@
     // The current filter and page, carried by Edit and Delete so the user comes back to the same list.
     var fromText = (ViewData["From"] as DateOnly?)?.ToString("yyyy-MM-dd");
     var toText = (ViewData["To"] as DateOnly?)?.ToString("yyyy-MM-dd");
-    var pageNo = ViewData["Page"] as int?;
+    var pageNo = ViewData["Page"] is int currentPage && currentPage > 1 ? currentPage : (int?)null;   // page 1 is the default, so it is left out
 }
 
 <partial name="_PageStyles" />
@@ -60,50 +60,8 @@ else
     </div>
 }
 
-@* Popup form for a new meal. Posts to Create, server checks the same rules. *@
-<dialog id="meal-dialog" class="app-dialog">
-    <form asp-action="Create" method="post" novalidate>
-        <div class="app-dialog-head">
-            <h3>Log a meal</h3>
-            <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
-        </div>
-        <div class="app-dialog-body">
-            <div class="app-dialog-grid">
-                <div>
-                    <label class="form-label" for="ml-date">Date</label>
-                    <input id="ml-date" name="LogDate" type="date" class="form-control"
-                           value="@DateTime.Today.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                </div>
-                <div>
-                    <label class="form-label" for="ml-type">Meal type</label>
-                    <select id="ml-type" name="MealType" asp-items="Html.GetEnumSelectList<MealType>()" class="form-control"></select>
-                </div>
-                <div class="full">
-                    <label class="form-label" for="ml-description">Description</label>
-                    <input id="ml-description" name="Description" class="form-control" placeholder="e.g. Grilled chicken, rice, salad" />
-                </div>
-                <div>
-                    <label class="form-label" for="ml-calories">Calories</label>
-                    <input id="ml-calories" name="Calories" type="number" min="0" max="5000" class="form-control" value="450" />
-                </div>
-                <div class="full">
-                    <label class="form-label" for="ml-plan">Plan item (optional)</label>
-                    <select id="ml-plan" name="DietPlanItemId" class="form-control">
-                        <option value="">No plan item</option>
-                        @foreach (var item in (List<SelectListItem>)ViewData["PlanItems"]!)
-                        {
-                            <option value="@item.Value">@item.Text</option>
-                        }
-                    </select>
-                </div>
-            </div>
-        </div>
-        <div class="app-dialog-foot">
-            <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
-            <button type="submit" class="btn btn-primary">Save log</button>
-        </div>
-    </form>
-</dialog>
+@* Popup form for a new entry: built from the ViewModel, so it validates in the browser too. *@
+<partial name="_AddDialog" model="@(new MealLogViewModel { Calories = 450 })" />
 
 @section Scripts {
     <partial name="_FormScripts" />
