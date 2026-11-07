@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace HealthTrack.Filters
 {
-    // Generates due reminders once per request for a signed-in user (REQ-FUNC-8.1).
+    // Generates due reminders once per page load (GET) for a signed-in user (REQ-FUNC-8.1, SRS 3.8).
     // A reminder failure is logged and never breaks the page.
     public class ReminderActionFilter(
         NotificationService notificationService,
@@ -16,7 +16,8 @@ namespace HealthTrack.Filters
             var user = context.HttpContext.User;
             var userId = user.Identity?.IsAuthenticated == true ? user.FindFirstValue(ClaimTypes.NameIdentifier) : null;
 
-            if (!string.IsNullOrEmpty(userId))
+            // Only page loads (GET) make reminders: a POST must not create them under the setting it is about to change.
+            if (HttpMethods.IsGet(context.HttpContext.Request.Method) && !string.IsNullOrEmpty(userId))
             {
                 try
                 {
