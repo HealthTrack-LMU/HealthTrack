@@ -538,6 +538,23 @@ public sealed class ProgressServiceQueryTests
     }
 
     [TestMethod]
+    public async Task GetAdherence_OneOfEightDone_RoundsHalfAwayFromZeroTo13Percent()
+    {
+        // Five weekday items give 8 occurrences up to today (Mon 2, Tue 2, Wed 2, Thu 1, Fri 1); 1 of 8 is 12.5 percent.
+        var plan = Workouts(_client, PeriodStart, new DateOnly(2026, 11, 30), true,
+            DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday);
+        Seed(plan);
+        Seed(Workout(_client, new DateOnly(2026, 10, 26), 100, plan.Items.First(i => i.DayOfWeek == DayOfWeek.Monday).Id));
+
+        var result = await AdherenceAsync();
+
+        Assert.AreEqual(8, result.Scheduled);
+        Assert.AreEqual(1, result.Done);
+        Assert.AreEqual(13, result.Percentage);
+        Assert.AreEqual("13%", result.Display);
+    }
+
+    [TestMethod]
     public async Task GetAdherence_FromAfterTo_Throws()
     {
         using var context = NewContext();
