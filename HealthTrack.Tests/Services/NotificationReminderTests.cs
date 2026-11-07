@@ -29,7 +29,7 @@ public sealed class NotificationReminderTests
             .UseInMemoryDatabase("HealthTrack_ReminderTests_" + Guid.NewGuid()).Options);
 
     private static NotificationService ServiceFor(ApplicationDbContext db, DateTime? now = null) =>
-        new(db, null, new FixedClock(now ?? Now));
+        new(db, new FixedClock(now ?? Now));
 
     private static Task GenerateAsync(ApplicationDbContext db, string userId, DateTime? now = null) =>
         ServiceFor(db, now).GenerateDueRemindersAsync(userId, now ?? Now);
