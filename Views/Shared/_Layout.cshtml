@@ -157,7 +157,7 @@
                     </button>
                     <h1 class="page-title">@ViewData["Title"]</h1>
 
-                    <partial name="_NotificationBell" />
+                    @await Component.InvokeAsync("NotificationBell")
 
                     @* Identity only. Profile and Log out live in the sidebar footer, so they are not repeated here. *@
                     <div class="account-chip">
