@@ -34,7 +34,19 @@ public class SmtpEmailSender(IConfiguration configuration, ILogger<SmtpEmailSend
             }
 
             using var mail = new MailMessage(sender, toAddress, subject, body);
-            await client.SendMailAsync(mail);
+
+            // SmtpClient.Timeout is documented for synchronous sends, so the whole send is also capped here.
+            try
+            {
+                await client.SendMailAsync(mail).WaitAsync(TimeSpan.FromMilliseconds(TimeoutMilliseconds));
+            }
+            catch (TimeoutException)
+            {
+                client.SendAsyncCancel();
+                logger.LogWarning("Reminder email could not be sent (Timeout).");
+                return false;
+            }
+
             return true;
         }
         catch (Exception ex)
