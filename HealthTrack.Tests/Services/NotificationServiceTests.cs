@@ -265,4 +265,24 @@ public sealed class NotificationServiceTests
         Assert.AreEqual("Appointment", rows[0].RelatedType);
         Assert.AreEqual(10, rows[0].RelatedId);
     }
+
+    // The page also carries the user's TOTAL unread count (not only the rows on this page).
+    [TestMethod]
+    public async Task GivenUnreadRowsOnAnotherPage_WhenPaged_ThenUnreadCountIsTheTotalForTheUser()
+    {
+        using var context = NewContext();
+        var t0 = new DateTime(2026, 6, 1, 8, 0, 0, DateTimeKind.Utc);
+        for (var i = 0; i < 12; i++)
+        {
+            context.Notifications.Add(new Notification { UserId = Alice, Message = "m", IsRead = i != 0, CreatedAt = t0.AddMinutes(i) });
+        }
+
+        context.Notifications.Add(new Notification { UserId = Bob, Message = "b", IsRead = false, CreatedAt = t0 });
+        await context.SaveChangesAsync();
+
+        var page = await new NotificationService(context).GetPageAsync(Alice, 1);
+
+        Assert.AreEqual(1, page.UnreadCount);   // the only unread row is the oldest, on page 2
+        Assert.AreEqual(0, (await new NotificationService(context).GetPageAsync("nobody", 1)).UnreadCount);
+    }
 }
