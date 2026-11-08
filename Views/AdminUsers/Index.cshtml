@@ -1,0 +1,195 @@
+@using HealthTrack.Models
+@model HealthTrack.ViewModels.AdminUserListViewModel
+@{
+    ViewData["Title"] = "User management";
+
+    // Two-letter avatar text from the full name (display only).
+    static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? "?" : string.Concat(parts.Take(2).Select(p => char.ToUpperInvariant(p[0])));
+    }
+
+    // Confirmation text for Deactivate; warns when a Trainer still has Clients (they stay assigned, BR-09).
+    static string DeactivateText(HealthTrack.ViewModels.AdminUserRow row)
+    {
+        var text = $"Deactivate {row.FullName}? They will no longer be able to log in. Their data is kept.";
+        if (row.Role == AppRoles.Trainer && row.AssignedClientCount > 0)
+        {
+            text += $" This trainer has {row.AssignedClientCount} assigned client(s); they stay assigned until you reassign them.";
+        }
+
+        return text;
+    }
+}
+
+<partial name="_StatusMessages" />
+
+<div class="page-head page-head-row">
+    <div>
+        <h2>User management</h2>
+        <p class="muted">Search, filter, deactivate and assign trainers.</p>
+    </div>
+    <a class="btn btn-primary" href="/Admin/Users/Create">+ Create trainer / admin</a>
+</div>
+
+<div class="card">
+    <form asp-action="Index" method="get" class="d-flex flex-wrap gap-2 mb-3" role="search">
+        <input type="search" name="search" value="@Model.Search" class="form-control" style="max-width:280px"
+               placeholder="Search by name or email…" maxlength="100" aria-label="Search by name or email" />
+        <select name="role" class="form-select" style="max-width:170px" aria-label="Filter by role">
+            <option value="">All roles</option>
+            @foreach (var r in new[] { AppRoles.Client, AppRoles.Trainer, AppRoles.Administrator })
+            {
+                <option value="@r" selected="@(Model.Role == r)">@r</option>
+            }
+        </select>
+        <select name="status" class="form-select" style="max-width:170px" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="Active" selected="@(Model.Status == "Active")">Active</option>
+            <option value="Inactive" selected="@(Model.Status == "Inactive")">Inactive</option>
+        </select>
+        <button type="submit" class="btn btn-secondary">Filter</button>
+        @if (Model.Search is not null || Model.Role is not null || Model.Status is not null)
+        {
+            <a class="btn btn-ghost" asp-action="Index">Clear</a>
+        }
+    </form>
+
+    @if (Model.Items.Count == 0)
+    {
+        <p class="muted">No users match these filters.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>User</th><th>Role</th><th>Trainer</th><th>Last login</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.Items)
+                {
+                    <tr>
+                        <td>
+                            <div class="person">
+                                <span class="avatar-sm" aria-hidden="true">@Initials(row.FullName)</span>
+                                <span><b>@row.FullName</b><small>@row.Email</small></span>
+                            </div>
+                        </td>
+                        <td>@row.Role@(row.Specialty is null ? "" : " · " + row.Specialty)</td>
+                        <td>
+                            @if (row.Role == AppRoles.Client)
+                            {
+                                @(row.TrainerName ?? "—")
+                                @if (row.IsActive)
+                                {
+                                    <form asp-action="Assign" asp-route-id="@row.Id" method="post" class="d-flex gap-1 mt-1">
+                                        <partial name="_FilterFields" model="Model" />
+                                        <select name="trainerId" class="form-select form-select-sm" style="max-width:170px" aria-label="Trainer for @row.FullName" required>
+                                            <option value="">Choose trainer…</option>
+                                            @foreach (var t in Model.Trainers)
+                                            {
+                                                <option value="@t.Id">@t.FullName</option>
+                                            }
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-secondary">@(row.TrainerName is null ? "Assign" : "Reassign")</button>
+                                    </form>
+                                    @if (row.TrainerName is not null)
+                                    {
+                                        <form asp-action="Unassign" asp-route-id="@row.Id" method="post" class="d-inline"
+                                              data-confirm="Remove the trainer from @row.FullName?">
+                                            <partial name="_FilterFields" model="Model" />
+                                            <button type="submit" class="btn btn-sm btn-ghost">Unassign</button>
+                                        </form>
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                @:—
+                            }
+                        </td>
+                        <td>@(row.LastLoginAt is { } login ? DateTime.SpecifyKind(login, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yyyy, HH:mm") : "Never")</td>
+                        <td><span class="@(row.IsActive ? "pill pill-success" : "pill pill-muted")">@(row.IsActive ? "Active" : "Inactive")</span></td>
+                        <td class="text-end text-nowrap">
+                            @if (!row.IsActive)
+                            {
+                                <form asp-action="Reactivate" asp-route-id="@row.Id" method="post" class="d-inline"
+                                      data-confirm="Reactivate @row.FullName? They will be able to log in again.">
+                                    <partial name="_FilterFields" model="Model" />
+                                    <button type="submit" class="btn btn-sm btn-secondary">Reactivate</button>
+                                </form>
+                            }
+                            else if (row.Id == Model.CurrentUserId)
+                            {
+                                <button type="button" class="btn btn-sm btn-ghost" disabled title="You cannot deactivate your own account">Deactivate</button>
+                            }
+                            else
+                            {
+                                <form asp-action="Deactivate" asp-route-id="@row.Id" method="post" class="d-inline" data-confirm="@DeactivateText(row)">
+                                    <partial name="_FilterFields" model="Model" />
+                                    <button type="submit" class="btn btn-sm btn-ghost">Deactivate</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.Pages > 1)
+        {
+            <nav class="d-flex gap-2 align-items-center mt-3" aria-label="Pages">
+                @if (Model.Page > 1)
+                {
+                    <a class="btn btn-sm btn-ghost" asp-action="Index" asp-route-search="@Model.Search" asp-route-role="@Model.Role" asp-route-status="@Model.Status" asp-route-page="@(Model.Page - 1)">Previous</a>
+                }
+                <span class="muted">Page @Model.Page of @Model.Pages (@Model.Total users)</span>
+                @if (Model.Page < Model.Pages)
+                {
+                    <a class="btn btn-sm btn-ghost" asp-action="Index" asp-route-search="@Model.Search" asp-route-role="@Model.Role" asp-route-status="@Model.Status" asp-route-page="@(Model.Page + 1)">Next</a>
+                }
+            </nav>
+        }
+    }
+</div>
+
+<div class="card mt-3" aria-labelledby="unassigned-heading">
+    <h3 id="unassigned-heading" class="card-title">Clients without a trainer (@Model.UnassignedTotal)</h3>
+    @if (Model.UnassignedTotal == 0)
+    {
+        <p class="muted mb-0">Every active client has a trainer.</p>
+    }
+    else
+    {
+        <ul class="list-unstyled mb-0">
+            @foreach (var c in Model.UnassignedClients)
+            {
+                <li class="d-flex flex-wrap align-items-center gap-2 py-1">
+                    <span class="me-auto"><b>@c.FullName</b> <small class="muted">@c.Email</small></span>
+                    <form asp-action="Assign" asp-route-id="@c.Id" method="post" class="d-flex gap-1">
+                        <partial name="_FilterFields" model="Model" />
+                        <select name="trainerId" class="form-select form-select-sm" style="max-width:170px" aria-label="Trainer for @c.FullName" required>
+                            <option value="">Choose trainer…</option>
+                            @foreach (var t in Model.Trainers)
+                            {
+                                <option value="@t.Id">@t.FullName</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-secondary">Assign</button>
+                    </form>
+                </li>
+            }
+        </ul>
+        @if (Model.UnassignedTotal > Model.UnassignedClients.Count)
+        {
+            <p class="muted mt-2 mb-0">Showing @Model.UnassignedClients.Count of @Model.UnassignedTotal.</p>
+        }
+    }
+</div>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}
