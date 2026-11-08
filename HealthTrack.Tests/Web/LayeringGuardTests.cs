@@ -68,6 +68,22 @@ public class LayeringGuardTests
             "DashboardController must take DashboardService.");
     }
 
+    // BR-03: the Trainer guard asks IAccessScopeService; the controller holds no queries and no encryption.
+    [TestMethod]
+    public void TrainerController_DoesNotTakeDbContextOrEncryption()
+    {
+        var controller = typeof(Program).Assembly.GetTypes().Single(t => t.Name == "TrainerController");
+
+        var offenders = controller.GetConstructors().SelectMany(c => c.GetParameters())
+            .Where(p => p.ParameterType == typeof(HealthTrack.Data.ApplicationDbContext) || p.ParameterType == typeof(IEncryptionService))
+            .Select(p => $"{controller.Name} takes {p.ParameterType.Name}")
+            .ToList();
+
+        Assert.IsEmpty(offenders, string.Join("; ", offenders));
+        Assert.IsTrue(controller.GetConstructors().Any(c => c.GetParameters().Any(p => p.ParameterType == typeof(IAccessScopeService))),
+            "TrainerController must check ownership through IAccessScopeService.");
+    }
+
     // Appointment queries and decryption live in AppointmentService; the controller only calls it.
     [TestMethod]
     public void AppointmentsController_DoesNotTakeDbContextOrEncryption()
