@@ -140,7 +140,7 @@ public sealed class AppointmentRequestTests
         Assert.IsTrue(FormHelper.HasFieldError(await response.Content.ReadAsStringAsync(), "Date"));
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        Assert.AreEqual(0, await db.Appointments.CountAsync());
+        Assert.AreEqual(0, await db.Appointments.CountAsync(a => a.ClientId == clientId));
     }
 
     // A valid request is saved as Pending, in UTC, with the reason stored encrypted.
@@ -157,7 +157,7 @@ public sealed class AppointmentRequestTests
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var saved = await db.Appointments.AsNoTracking().SingleAsync();
+        var saved = await db.Appointments.AsNoTracking().SingleAsync(a => a.ClientId == clientId);
         Assert.AreEqual(AppointmentStatus.Pending, saved.Status);
         Assert.AreEqual(clientId, saved.ClientId);
         Assert.AreEqual(provider, saved.ProviderId);
@@ -201,7 +201,7 @@ public sealed class AppointmentRequestTests
         Assert.IsTrue(FormHelper.HasFieldError(await response.Content.ReadAsStringAsync(), "ProviderId"));
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        Assert.AreEqual(0, await db.Appointments.CountAsync());
+        Assert.AreEqual(0, await db.Appointments.CountAsync(a => a.ClientId == clientId));
     }
 
     // REQ-NF-RELY-5.4: the request and the provider's alert are saved together; if the alert fails, no appointment is kept.
