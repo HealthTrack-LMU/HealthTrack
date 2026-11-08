@@ -1,0 +1,266 @@
+@model TrainerClientDetailViewModel
+@using System.Globalization
+@using HealthTrack.Models
+@{
+    ViewData["Title"] = "Client detail";
+    var inv = CultureInfo.InvariantCulture;
+    var d = Model;
+    var initial = string.IsNullOrWhiteSpace(d.Name) ? "?" : char.ToUpperInvariant(d.Name.Trim()[0]).ToString();
+
+    // Times are stored in UTC and shown in local time (SRS Section 6).
+    DateTime Local(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+
+    // Link to one list's page; the other two lists keep their own page, and the link returns to that list's section.
+    string PageUrl(int workouts, int meals, int measurements) =>
+        Url.Action("Client", "Trainer", new { id = d.ClientId, workoutPage = workouts, mealPage = meals, measurementPage = measurements })!;
+}
+
+<partial name="_PageStyles" />
+<partial name="_StatusMessages" />
+<link rel="stylesheet" href="~/css/progress.css" asp-append-version="true" />
+
+<div class="page-head page-head-row">
+    <div class="d-flex align-items-center gap-3">
+        <i class="avatar-bubble" aria-hidden="true">@initial</i>
+        <div>
+            <h2 class="mb-0">@d.Name</h2>
+            <p class="muted mb-0">
+                Read-only view of this client's logs, measurements and progress.
+                @if (!d.IsActive)
+                {
+                    <span class="pill pill-muted">Deactivated</span>
+                }
+                else
+                {
+                    <span class="pill pill-success">Active</span>
+                }
+            </p>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" href="#feedback">+ Send feedback</a>
+        @if (d.CanPlan)
+        {
+            <a class="btn btn-secondary" href="/WorkoutPlans/Create?clientId=@d.ClientId">Create workout plan</a>
+            <a class="btn btn-secondary" href="/DietPlans/Create?clientId=@d.ClientId">Create diet plan</a>
+        }
+        <a class="btn btn-ghost" href="/Dashboard/Trainer">Back to dashboard</a>
+    </div>
+</div>
+
+<div class="kpi-row cols-3">
+    <article class="kpi">
+        <span class="kpi-label">Weight</span>
+        @if (d.WeightKg is { } kg)
+        {
+            <b class="kpi-value">@kg.ToString("F1", inv)<small class="kpi-unit"> kg</small></b>
+            <span class="delta flat">@(d.MeasuredOn is { } on ? $"Measured {on.ToString("d MMM yyyy", inv)}" : "")</span>
+        }
+        else
+        {
+            <b class="kpi-value">&mdash;</b>
+            <span class="delta flat">No measurement yet</span>
+        }
+    </article>
+    <article class="kpi">
+        <span class="kpi-label">BMI</span>
+        @if (d.Bmi is { } bmi)
+        {
+            <b class="kpi-value">@bmi.ToString("F1", inv)</b>
+            <span class="delta flat">@d.BmiCategory</span>
+        }
+        else
+        {
+            <b class="kpi-value">&mdash;</b>
+            <span class="delta flat">Needs a measurement</span>
+        }
+    </article>
+    <article class="kpi">
+        <span class="kpi-label">Adherence (7 days)</span>
+        <b class="kpi-value">@d.AdherenceDisplay</b>
+        <span class="delta flat">Logged plan items / planned items</span>
+    </article>
+</div>
+
+@* The chart ids and data attributes are the ones progress.js reads; the feeds are Trainer-scoped and guarded. *@
+<div id="progress-page"
+     data-weight-url="@Url.Action("WeightData", "Trainer", new { id = d.ClientId })"
+     data-weekly-url="@Url.Action("WeeklyCaloriesData", "Trainer", new { id = d.ClientId })"
+     data-daily-url="@Url.Action("DailyCaloriesData", "Trainer", new { id = d.ClientId })"
+     data-default-range="30">
+    <div class="progress-grid">
+        <section class="card progress-card" aria-labelledby="weight-title">
+            <div class="progress-card-head">
+                <h3 id="weight-title" class="progress-title">Weight &amp; BMI trend</h3>
+                <div class="range-toggle" role="group" aria-label="Weight chart range">
+                    <button type="button" data-range="30" aria-pressed="true">30d</button>
+                    <button type="button" data-range="90" aria-pressed="false">90d</button>
+                    <button type="button" data-range="365" aria-pressed="false">1y</button>
+                </div>
+            </div>
+            <div class="chart-box chart-tall"><canvas id="weight-chart" role="img" aria-label="Weight and BMI trend chart"></canvas></div>
+            <p class="muted progress-empty" id="weight-empty" hidden></p>
+            <p class="progress-error" id="weight-error" role="alert" hidden></p>
+        </section>
+    </div>
+    <div class="progress-grid progress-grid-even">
+        <section class="card progress-card" aria-labelledby="weekly-title">
+            <h3 id="weekly-title" class="progress-title">Calories burned per week</h3>
+            <div class="chart-box"><canvas id="weekly-chart" role="img" aria-label="Calories burned per week chart"></canvas></div>
+            <p class="muted progress-empty" id="weekly-empty" hidden>No workout logs in the last 8 weeks.</p>
+            <p class="progress-error" id="weekly-error" role="alert" hidden></p>
+        </section>
+        <section class="card progress-card" aria-labelledby="daily-title">
+            <h3 id="daily-title" class="progress-title">Calories consumed per day vs target</h3>
+            <div class="chart-box"><canvas id="daily-chart" role="img" aria-label="Calories consumed per day against the diet target chart"></canvas></div>
+            <p class="muted progress-note" id="daily-note" hidden>No diet plan covers these days, so no target is shown.</p>
+            <p class="muted progress-empty" id="daily-empty" hidden>No meal logs in the last 14 days.</p>
+            <p class="progress-error" id="daily-error" role="alert" hidden></p>
+        </section>
+    </div>
+</div>
+
+<section id="workouts" class="card mb-3" aria-labelledby="workouts-title">
+    <h3 id="workouts-title" class="card-title">Workout logs</h3>
+    @if (d.Workouts.Items.Count == 0)
+    {
+        <p class="muted mb-0">No workout logs yet.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Date</th><th>Exercise</th><th>Minutes</th><th>Calories burned</th><th>Notes</th></tr></thead>
+                <tbody>
+                @foreach (var w in d.Workouts.Items)
+                {
+                    <tr><td>@w.Date.ToString("dd MMM yyyy", inv)</td><td>@w.Exercise</td><td>@w.Minutes</td><td>@w.Calories</td><td>@w.Notes</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (d.Workouts.Pages > 1)
+        {
+            <nav class="d-flex gap-2 align-items-center mt-3" aria-label="Workout log pages">
+                @if (d.Workouts.Page > 1) { <a class="btn btn-sm btn-ghost" href="@PageUrl(d.Workouts.Page - 1, d.Meals.Page, d.Measurements.Page)#workouts">Previous</a> }
+                <span class="muted">Page @d.Workouts.Page of @d.Workouts.Pages</span>
+                @if (d.Workouts.Page < d.Workouts.Pages) { <a class="btn btn-sm btn-ghost" href="@PageUrl(d.Workouts.Page + 1, d.Meals.Page, d.Measurements.Page)#workouts">Next</a> }
+            </nav>
+        }
+    }
+</section>
+
+<section id="meals" class="card mb-3" aria-labelledby="meals-title">
+    <h3 id="meals-title" class="card-title">Meal logs</h3>
+    @if (d.Meals.Items.Count == 0)
+    {
+        <p class="muted mb-0">No meal logs yet.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Date</th><th>Meal</th><th>Description</th><th>Calories</th></tr></thead>
+                <tbody>
+                @foreach (var m in d.Meals.Items)
+                {
+                    <tr><td>@m.Date.ToString("dd MMM yyyy", inv)</td><td>@m.MealType</td><td>@m.Description</td><td>@m.Calories</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (d.Meals.Pages > 1)
+        {
+            <nav class="d-flex gap-2 align-items-center mt-3" aria-label="Meal log pages">
+                @if (d.Meals.Page > 1) { <a class="btn btn-sm btn-ghost" href="@PageUrl(d.Workouts.Page, d.Meals.Page - 1, d.Measurements.Page)#meals">Previous</a> }
+                <span class="muted">Page @d.Meals.Page of @d.Meals.Pages</span>
+                @if (d.Meals.Page < d.Meals.Pages) { <a class="btn btn-sm btn-ghost" href="@PageUrl(d.Workouts.Page, d.Meals.Page + 1, d.Measurements.Page)#meals">Next</a> }
+            </nav>
+        }
+    }
+</section>
+
+<section id="measurements" class="card mb-3" aria-labelledby="measurements-title">
+    <h3 id="measurements-title" class="card-title">Health measurements</h3>
+    @if (d.Measurements.Items.Count == 0)
+    {
+        <p class="muted mb-0">No measurements yet.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Date</th><th>Weight (kg)</th><th>Height (cm)</th><th>BMI</th><th>Blood pressure</th><th>Heart rate</th></tr></thead>
+                <tbody>
+                @foreach (var m in d.Measurements.Items)
+                {
+                    <tr>
+                        <td>@m.Date.ToString("dd MMM yyyy", inv)</td><td>@m.WeightKg.ToString("F1", inv)</td><td>@m.HeightCm.ToString("0.#", inv)</td>
+                        <td>@m.Bmi.ToString("F1", inv)</td><td>@m.BloodPressure</td><td>@m.HeartRate</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (d.Measurements.Pages > 1)
+        {
+            <nav class="d-flex gap-2 align-items-center mt-3" aria-label="Measurement pages">
+                @if (d.Measurements.Page > 1) { <a class="btn btn-sm btn-ghost" href="@PageUrl(d.Workouts.Page, d.Meals.Page, d.Measurements.Page - 1)#measurements">Previous</a> }
+                <span class="muted">Page @d.Measurements.Page of @d.Measurements.Pages</span>
+                @if (d.Measurements.Page < d.Measurements.Pages) { <a class="btn btn-sm btn-ghost" href="@PageUrl(d.Workouts.Page, d.Meals.Page, d.Measurements.Page + 1)#measurements">Next</a> }
+            </nav>
+        }
+    }
+</section>
+
+<section id="feedback" class="card mb-3" aria-labelledby="feedback-title">
+    <h3 id="feedback-title" class="card-title">Send feedback</h3>
+    @if (d.FeedbackError is not null)
+    {
+        <div class="alert alert-danger" role="alert" id="feedback-error">@d.FeedbackError</div>
+    }
+    <form asp-controller="Feedback" asp-action="Send" asp-route-id="@d.ClientId" method="post">
+        <label for="Message" class="form-label">Message</label>
+        <textarea id="Message" name="Message" class="form-control" rows="5" maxlength="1000" required
+                  data-val="true" data-val-required="Please write a message."
+                  data-val-length="The message can be at most 1000 characters." data-val-length-max="1000">@d.Draft</textarea>
+        <span class="field-validation-valid text-danger" data-valmsg-for="Message" data-valmsg-replace="true"></span>
+        <div class="form-text">Up to 1,000 characters (<span id="feedback-count">0</span> used). The message is stored encrypted and the client gets an alert.</div>
+        <button type="submit" class="btn btn-primary mt-2">Send</button>
+    </form>
+
+    <h4 class="mt-4" id="feedback-history-title">Feedback history</h4>
+    @if (d.Feedback.Count == 0)
+    {
+        <p class="muted mb-0">You have not sent this client any feedback yet.</p>
+    }
+    else
+    {
+        <ul class="list-unstyled d-flex flex-column gap-2 mb-0" aria-labelledby="feedback-history-title">
+            @foreach (var f in d.Feedback)
+            {
+                <li class="card-flat">
+                    <p class="mb-1">@(f.Message ?? "Unavailable")</p>
+                    <small class="muted"><time datetime="@f.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ssZ")">@Local(f.CreatedAt).ToString("d MMM yyyy, HH:mm", inv)</time></small>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/lib/chartjs/dist/chart.umd.js"></script>
+    <script src="~/js/progress.js" asp-append-version="true"></script>
+    <script>
+        // Shows how many characters the feedback box holds (the box also stops at 1000).
+        (function () {
+            var box = document.getElementById("Message");
+            var count = document.getElementById("feedback-count");
+            if (!box || !count) { return; }
+            function show() { count.textContent = box.value.length; }
+            box.addEventListener("input", show);
+            show();
+        }());
+    </script>
+}

@@ -102,6 +102,52 @@ public sealed class AuthorizationConventionTests
         Assert.IsEmpty(problems, string.Join("; ", problems));
     }
 
+    // P1: every AdminUsersController action is Administrator-only, and every POST validates the anti-forgery token
+    // (globally through AutoValidateAntiforgeryToken, or explicitly with the attribute).
+    [TestMethod]
+    public void AdminUsersController_IsAdministratorOnly_AndEveryPostIsForgeryProtected()
+    {
+        var controller = typeof(HealthTrack.Controllers.AdminUsersController);
+        Assert.IsTrue(controller.GetCustomAttributes<AuthorizeAttribute>(true).Any(a => a.Roles == "Administrator"));
+        Assert.IsFalse(controller.GetCustomAttributes<AllowAnonymousAttribute>(true).Any());
+
+        var actions = Actions(controller).ToList();
+        Assert.IsGreaterThanOrEqualTo(7, actions.Count);   // Index, Create x2, Deactivate, Reactivate, Assign, Unassign
+        foreach (var action in actions)
+        {
+            Assert.IsFalse(action.GetCustomAttributes<AllowAnonymousAttribute>(true).Any(), action.Name);
+            Assert.IsTrue(RolesOf(controller, action).All(r => r == "Administrator"), action.Name);
+        }
+
+        var posts = actions.Where(a => a.GetCustomAttributes<HttpPostAttribute>().Any()).ToList();
+        Assert.IsGreaterThanOrEqualTo(5, posts.Count);
+        foreach (var post in posts)
+        {
+            Assert.IsTrue(post.GetCustomAttributes<ValidateAntiForgeryTokenAttribute>().Any(), $"{post.Name} lacks [ValidateAntiForgeryToken].");
+        }
+    }
+
+    // P5: the Trainer's client pages and the feedback POST are Trainer-only, and every POST validates the anti-forgery token.
+    [TestMethod]
+    [DataRow("TrainerController")]
+    [DataRow("FeedbackController")]
+    public void TrainerClientControllers_AreTrainerOnly_AndEveryPostIsForgeryProtected(string name)
+    {
+        var controller = WebControllers().Single(c => c.Name == name);
+        var actions = Actions(controller).ToList();
+        Assert.IsNotEmpty(actions);
+
+        foreach (var action in actions)
+        {
+            Assert.IsFalse(action.GetCustomAttributes<AllowAnonymousAttribute>(true).Any(), $"{name}.{action.Name}");
+            CollectionAssert.AreEqual(new[] { "Trainer" }, RolesOf(controller, action).Distinct().ToArray(), $"{name}.{action.Name}");
+            if (action.GetCustomAttributes<HttpPostAttribute>().Any())
+            {
+                Assert.IsTrue(action.GetCustomAttributes<ValidateAntiForgeryTokenAttribute>().Any(), $"{name}.{action.Name} lacks [ValidateAntiForgeryToken].");
+            }
+        }
+    }
+
     [TestMethod]
     public void AdministratorCheck_FlagsControllersThatAllowAdministrator()
     {

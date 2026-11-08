@@ -1,0 +1,44 @@
+@* One diet plan with every meal and its macros. *@
+@model DietPlan
+@{ ViewData["Title"] = "Plans"; }
+
+<partial name="_StatusMessages" />
+
+<div class="page-head page-head-row">
+    <div>
+        <h2>@Model.Title</h2>
+        <p>Client: @Model.Client?.FullName &middot; Trainer: @Model.Trainer?.FullName</p>
+    </div>
+    <a class="btn btn-secondary" asp-controller="DietPlans" asp-action="Index">Back to plans</a>
+</div>
+
+<article class="plan-card">
+    <div class="plan-card-head">
+        <h3>Daily target: @Model.DailyCalorieTarget kcal</h3>
+        <span class="pill @(Model.IsActive ? "pill-success" : "pill-muted")">@(Model.IsActive ? "Active" : "Archived")</span>
+    </div>
+    @* Dates and the total calories of all meals. *@
+    <p class="plan-meta">
+        @Model.StartDate.ToString("d MMM yyyy") &ndash; @Model.EndDate.ToString("d MMM yyyy")
+        &middot; Planned total: @Model.Items.Sum(i => i.Calories) kcal
+    </p>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Meal</th><th>Description</th><th>kcal</th><th>Protein g</th><th>Carbs g</th><th>Fat g</th></tr></thead>
+            <tbody>
+            @foreach (var i in Model.Items.OrderBy(x => x.MealType).ThenBy(x => x.Id))
+            {
+                @* Optional macros show "-" when empty. *@
+                <tr>
+                    <td>@i.MealType</td>
+                    <td>@i.Description</td>
+                    <td>@i.Calories</td>
+                    <td>@(i.ProteinG?.ToString("0.#") ?? "-")</td>
+                    <td>@(i.CarbsG?.ToString("0.#") ?? "-")</td>
+                    <td>@(i.FatG?.ToString("0.#") ?? "-")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</article>

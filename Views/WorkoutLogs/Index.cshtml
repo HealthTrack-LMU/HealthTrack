@@ -1,0 +1,68 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model List<WorkoutLog>
+@{
+    ViewData["Title"] = "My logs";
+    // The current filter and page, carried by Edit and Delete so the user comes back to the same list.
+    var fromText = (ViewData["From"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var toText = (ViewData["To"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var pageNo = ViewData["Page"] is int currentPage && currentPage > 1 ? currentPage : (int?)null;   // page 1 is the default, so it is left out
+}
+
+<partial name="_PageStyles" />
+<partial name="_StatusMessages" />
+
+@* Heading and button match the prototype's My logs > Workouts tab *@
+<div class="page-head page-head-row">
+    <div>
+        <h2>My logs</h2>
+        <p class="muted">Workouts, meals and health measurements you've recorded.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-dialog-open="workout-dialog">+ Add workout</button>
+</div>
+
+<partial name="_LogTabs" model="@("workouts")" />
+
+<partial name="_LogFilter" />
+
+@if (Model.Count == 0)
+{
+    <p class="muted">@(ViewData["From"] is null && ViewData["To"] is null ? "No workouts logged yet." : "No workouts in this date range.")</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Date</th><th>Exercise</th><th>Duration</th><th>Calories</th><th></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var l in Model)
+            {
+                <tr class="log-row">
+                    <td>@l.LogDate.ToString("dd MMM")</td>
+                    <td>@l.ExerciseName</td>
+                    <td>@l.DurationMinutes min</td>
+                    <td>@l.CaloriesBurned kcal</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-ghost" asp-action="Edit" asp-route-id="@l.Id" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo">Edit</a>
+                        @* data-confirm makes forms-helpers.js ask OK / Cancel before the delete is sent *@
+                        <form asp-action="Delete" asp-route-id="@l.Id" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo" method="post" class="d-inline"
+                              data-confirm="Delete the workout '@l.ExerciseName' on @l.LogDate.ToString("dd MMM yyyy")?">
+                            <button type="submit" class="btn btn-sm btn-ghost">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <partial name="_LogPager" />
+    </div>
+}
+
+@* Popup form for a new entry: built from the ViewModel, so it validates in the browser too. *@
+<partial name="_AddDialog" model="@(new WorkoutLogViewModel { DurationMinutes = 45, CaloriesBurned = 350 })" />
+
+@section Scripts {
+    <partial name="_FormScripts" />
+    <script src="~/js/dialogs.js"></script>
+}

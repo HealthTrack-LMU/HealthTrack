@@ -1,0 +1,52 @@
+@model MeasurementViewModel
+@* Popup form for a new measurement, built from the ViewModel so it carries the same client-side validation
+   as the full-page form. Posts to Create; the server checks the same rules. *@
+@{
+    var today = DateTime.Today.ToString("yyyy-MM-dd");
+}
+<dialog id="measurement-dialog" class="app-dialog">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="app-dialog-head">
+            <h3>Add health measurement</h3>
+            <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+        </div>
+        <div class="app-dialog-body">
+            <div class="app-dialog-grid">
+                <div>
+                    <label asp-for="MeasuredOn" class="form-label">Date</label>
+                    <input asp-for="MeasuredOn" type="date" class="form-control" max="@today" />
+                    <span asp-validation-for="MeasuredOn" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="WeightKg" class="form-label"></label>
+                    <input asp-for="WeightKg" type="number" step="0.1" min="20" max="500" class="form-control" placeholder="e.g. 76.4" />
+                    <span asp-validation-for="WeightKg" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="HeightCm" class="form-label"></label>
+                    <input asp-for="HeightCm" type="number" step="0.1" min="50" max="250" class="form-control" placeholder="e.g. 175" />
+                    <span asp-validation-for="HeightCm" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="RestingHeartRate" class="form-label">Resting heart rate (optional)</label>
+                    <input asp-for="RestingHeartRate" type="number" min="30" max="220" class="form-control" placeholder="e.g. 62" />
+                    <span asp-validation-for="RestingHeartRate" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="Systolic" class="form-label">Blood pressure: systolic (optional)</label>
+                    <input asp-for="Systolic" type="number" min="70" max="250" class="form-control" placeholder="e.g. 118" />
+                    <span asp-validation-for="Systolic" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="Diastolic" class="form-label">Blood pressure: diastolic (optional)</label>
+                    <input asp-for="Diastolic" type="number" min="40" max="150" class="form-control" placeholder="e.g. 76" />
+                    <span asp-validation-for="Diastolic" class="text-danger"></span>
+                </div>
+            </div>
+        </div>
+        <div class="app-dialog-foot">
+            <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+            <button type="submit" class="btn btn-primary">Save measurement</button>
+        </div>
+    </form>
+</dialog>

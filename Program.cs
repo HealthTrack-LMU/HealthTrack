@@ -1,6 +1,7 @@
 using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.Services;
+using HealthTrack.Filters;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,8 @@ builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
     options.Filters.Add(new ResponseCacheAttribute { NoStore = true, Location = ResponseCacheLocation.None });
+    // Due reminders are created once per request for signed-in users (REQ-FUNC-8.1).
+    options.Filters.Add<ReminderActionFilter>();
 });
 
 // The anti-forgery cookie follows the same rules as the auth cookie (REQ-NF-SEC-3.2, 3.6).
@@ -95,6 +98,19 @@ builder.Services.AddScoped<IAccessScopeService, AccessScopeService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAuditService, AuditService>();
 
+// Optional reminder email (REQ-FUNC-8.6): sends nothing while Smtp:Host is empty.
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<AppointmentService>();
+builder.Services.AddScoped<PlanService>();
+builder.Services.AddScoped<LogService>();
+builder.Services.AddScoped<ProgressService>();
+builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<AdminUserService>();
+builder.Services.AddScoped<FeedbackService>();
+builder.Services.AddScoped<TrainerClientService>();
+builder.Services.AddScoped<DashboardService>();
+
 var app = builder.Build();
 
 // Validate the encryption key now so a bad key stops the app before migrations run (ValidateOnStart also covers host start).
@@ -170,8 +186,6 @@ app.MapControllerRoute(
 // Unknown URLs: with the fallback policy on, a request that matches no endpoint would be sent to login. This anonymous
 // catch-all (lowest priority) returns a plain 404 instead, which the status-code middleware turns into the 404 page.
 app.MapFallback(() => Results.NotFound()).AllowAnonymous();
-
-
 
 app.Run();
 

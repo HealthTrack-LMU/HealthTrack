@@ -1,0 +1,30 @@
+@model ReminderSettingsViewModel
+@* Second card on /Manage: the three reminder switches (REQ-FUNC-8.5). Unchecked boxes post false. *@
+<section class="auth-card auth-card-narrow card" aria-labelledby="rem-heading">
+    <h2 id="rem-heading">Reminder settings</h2>
+
+    @if (TempData["ReminderStatus"] is string status)
+    {
+        <div class="alert alert-success" role="status">@status</div>
+    }
+    @if (TempData["ReminderError"] is string error)
+    {
+        <div class="alert alert-danger" role="alert">@error</div>
+    }
+
+    <form asp-action="Reminders" method="post">
+        <div class="form-check mb-2">
+            <input asp-for="WorkoutReminders" class="form-check-input" />
+            <label asp-for="WorkoutReminders" class="form-check-label"></label>
+        </div>
+        <div class="form-check mb-2">
+            <input asp-for="MealReminders" class="form-check-input" />
+            <label asp-for="MealReminders" class="form-check-label"></label>
+        </div>
+        <div class="form-check mb-3">
+            <input asp-for="AppointmentReminders" class="form-check-input" />
+            <label asp-for="AppointmentReminders" class="form-check-label"></label>
+        </div>
+        <button type="submit" class="btn btn-primary">Save</button>
+    </form>
+</section>

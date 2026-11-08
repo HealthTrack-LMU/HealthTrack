@@ -1,0 +1,91 @@
+@model WorkoutPlanViewModel
+@{
+    // The same form is used for creating and for editing a plan.
+    var editing = Model.Id.HasValue;
+    ViewData["Title"] = editing ? "Edit workout plan" : "New workout plan";
+
+    // Day drop-down: the text is the day name, the value is the DayOfWeek name (Monday...).
+    var dayItems = PlanLists.DayNames.Select((d, i) => new SelectListItem(d, ((DayOfWeek)i).ToString())).ToList();
+    ViewData["DayItems"] = dayItems;   // read by the _ExerciseRow partial
+}
+
+@* Loads the page styles (plans-logs.css) *@
+<partial name="_PageStyles" />
+
+<div class="page-head">
+    <h2>@ViewData["Title"]</h2>
+</div>
+
+@* asp-action sends the form to Create or Edit. The form also gets an anti-forgery token automatically. *@
+<form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" novalidate>
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <span asp-validation-for="Items" class="text-danger d-block"></span>
+
+    @* ---- Plan header: client, title, goal, dates ---- *@
+    <div class="card mb-3">
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label asp-for="ClientId" class="form-label">Client</label>
+                @if (editing)
+                {
+                    @* When editing, the client cannot be changed. *@
+                    <select asp-for="ClientId" asp-items="Model.Clients" class="form-select" disabled></select>
+                    <input type="hidden" asp-for="ClientId" />
+                }
+                else
+                {
+                    <select asp-for="ClientId" asp-items="Model.Clients" class="form-select"><option value="">Choose a client...</option></select>
+                }
+                <span asp-validation-for="ClientId" class="text-danger"></span>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label asp-for="Title" class="form-label"></label>
+                <input asp-for="Title" class="form-control" maxlength="100" />
+                <span asp-validation-for="Title" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="mb-3">
+            <label asp-for="Goal" class="form-label"></label>
+            <input asp-for="Goal" class="form-control" maxlength="200" />
+            <span asp-validation-for="Goal" class="text-danger"></span>
+        </div>
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label asp-for="StartDate" class="form-label"></label>
+                <input asp-for="StartDate" class="form-control" />
+                <span asp-validation-for="StartDate" class="text-danger"></span>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label asp-for="EndDate" class="form-label"></label>
+                <input asp-for="EndDate" class="form-control" />
+                <span asp-validation-for="EndDate" class="text-danger"></span>
+            </div>
+        </div>
+    </div>
+
+    @* ---- Exercise rows. Each row is named Items[0].Field, Items[1].Field ... so MVC can bind the list. ---- *@
+    <h3 class="h5">Exercises</h3>
+    <div id="rows" data-rows>
+        @for (var i = 0; i < Model.Items.Count; i++)
+        {
+            <partial name="_ExerciseRow" for="Items[i]" />
+        }
+    </div>
+
+    @* Add button: copies the hidden template below as a new row. The JS is in forms-helpers.js. *@
+    <button type="button" class="btn btn-secondary btn-sm mb-3" onclick="htAddRow('rows','rowTemplate')">Add exercise</button>
+
+    <div>
+        <button type="submit" class="btn btn-primary">Save plan</button>
+        <a class="btn btn-secondary" asp-action="Index">Cancel</a>
+    </div>
+</form>
+
+@* Hidden template for a new empty row (used by the Add exercise button). *@
+<template id="rowTemplate">
+    @await Html.PartialAsync("_ExerciseRow", new WorkoutPlanItemViewModel(), new ViewDataDictionary(ViewData) { TemplateInfo = { HtmlFieldPrefix = "Items[0]" } })
+</template>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}

@@ -1,5 +1,8 @@
 namespace HealthTrack.Services;
 
+/// <summary>One audit row for the Administrator's activity panel: actor, action and UTC time. No detail text and no ids (REQ-FUNC-4.6).</summary>
+public sealed record AuditEntryDto(string? ActorName, string? ActorEmail, string Action, DateTime CreatedAt);
+
 /// <summary>Writes audit rows for logins, account and role changes and trainer access (REQ-NF-SEC audit logging).</summary>
 public interface IAuditService
 {
@@ -16,4 +19,10 @@ public interface IAuditService
     /// staging other changes in the same unit of work, or inside a transaction the caller owns.
     /// </remarks>
     Task Record(string trainerId, string clientId);
+
+    /// <summary>
+    /// The newest audit rows, newest first (CreatedAt, then Id, descending). Count must be at least 1 and is capped at 100.
+    /// A row with no user has no actor. Read-only.
+    /// </summary>
+    Task<IReadOnlyList<AuditEntryDto>> GetLatestAsync(int count = 50);
 }

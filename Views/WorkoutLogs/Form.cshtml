@@ -1,0 +1,70 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model WorkoutLogViewModel
+@{
+    // Id 0 means a new log, anything else means we are editing.
+    var editing = Model.Id > 0;
+    ViewData["Title"] = editing ? "Edit workout" : "Log a workout";
+    // The current filter and page, carried by Edit and Delete so the user comes back to the same list.
+    var fromText = (ViewData["From"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var toText = (ViewData["To"] as DateOnly?)?.ToString("yyyy-MM-dd");
+    var pageNo = ViewData["Page"] is int currentPage && currentPage > 1 ? currentPage : (int?)null;   // page 1 is the default, so it is left out
+}
+
+<partial name="_PageStyles" />
+
+<div class="row justify-content-center">
+    <div class="col-lg-7 log-form">
+        <h2 class="h4 mb-3">@ViewData["Title"]</h2>
+
+        <form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@(editing ? Model.Id : null)" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo" method="post" novalidate>
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="LogDate" class="form-label"></label>
+                    @* max stops the date picker from choosing a future day *@
+                    <input asp-for="LogDate" class="form-control" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    <span asp-validation-for="LogDate" class="text-danger"></span>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="ExerciseName" class="form-label"></label>
+                    <input asp-for="ExerciseName" class="form-control" />
+                    <span asp-validation-for="ExerciseName" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="DurationMinutes" class="form-label"></label>
+                    <input asp-for="DurationMinutes" class="form-control" type="number" min="1" max="600" />
+                    <span asp-validation-for="DurationMinutes" class="text-danger"></span>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="CaloriesBurned" class="form-label"></label>
+                    <input asp-for="CaloriesBurned" class="form-control" type="number" min="0" max="5000" />
+                    <span asp-validation-for="CaloriesBurned" class="text-danger"></span>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="WorkoutPlanItemId" class="form-label"></label>
+                <select asp-for="WorkoutPlanItemId" asp-items="@((List<SelectListItem>)ViewData["PlanItems"]!)" class="form-control">
+                    <option value="">No plan item</option>
+                </select>
+                <span asp-validation-for="WorkoutPlanItemId" class="text-danger"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Notes" class="form-label"></label>
+                <textarea asp-for="Notes" class="form-control" rows="3"></textarea>
+                <span asp-validation-for="Notes" class="text-danger"></span>
+            </div>
+
+         <button type="submit" class="btn btn-primary">Save log</button>
+            <a class="btn btn-outline-secondary" asp-action="Index" asp-route-from="@fromText" asp-route-to="@toText" asp-route-page="@pageNo">Cancel</a>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}

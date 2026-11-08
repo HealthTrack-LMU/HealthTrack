@@ -157,28 +157,18 @@
                     </button>
                     <h1 class="page-title">@ViewData["Title"]</h1>
 
-                    <partial name="_NotificationBell" />
+                    @await Component.InvokeAsync("NotificationBell")
 
-                    <div class="dropdown">
-                        <button type="button" class="menu-trigger" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">
-                            <span class="avatar" aria-hidden="true">@Initials(displayName)</span>
-                            <span class="who">
-                                <b>@displayName</b>
-                                @if (role is not null)
-                                {
-                                    <span>@role</span>
-                                }
-                            </span>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
-                            <li><a class="dropdown-item" href="/Manage">Profile &amp; settings</a></li>
-                            <li>
-                                <form method="post" action="/Account/Logout">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="dropdown-item">Log out</button>
-                                </form>
-                            </li>
-                        </ul>
+                    @* Identity only. Profile and Log out live in the sidebar footer, so they are not repeated here. *@
+                    <div class="account-chip">
+                        <span class="avatar" aria-hidden="true">@Initials(displayName)</span>
+                        <span class="who">
+                            <b>@displayName</b>
+                            @if (role is not null)
+                            {
+                                <span>@role</span>
+                            }
+                        </span>
                     </div>
                 </header>
             }

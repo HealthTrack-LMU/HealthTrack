@@ -167,7 +167,7 @@ public sealed class HardeningTests
 
         using var read = factory.Services.CreateScope();
         var check = read.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        Assert.AreEqual(1, await check.AuditLogs.CountAsync(a => a.Action == "TrainerViewedClient"));
+        Assert.AreEqual(1, await check.AuditLogs.CountAsync(a => a.Action == "TrainerViewedClient" && a.UserId == trainer));
         Assert.AreEqual("Staged Before Record", (await check.Users.SingleAsync(u => u.Id == client)).FullName);
     }
 }

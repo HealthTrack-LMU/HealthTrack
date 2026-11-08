@@ -1,29 +1,30 @@
-using HealthTrack.Data;
+using System.Security.Claims;
 using HealthTrack.Models;
 using HealthTrack.Services;
 using HealthTrack.ViewModels;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Controllers;
 
-/// <summary>Administrator-only account management; this stage has only staff creation (REQ-FUNC-1.3).</summary>
+/// <summary>
+/// Administrator-only account management (REQ-FUNC-1.3, 4.2 to 4.5): user list, staff creation, deactivate and reactivate,
+/// and trainer assignment. It only binds, calls AdminUserService and chooses the response.
+/// </summary>
 [Authorize(Roles = AppRoles.Administrator)]
 [Route("Admin/Users")]
-public class AdminUsersController(
-    UserManager<ApplicationUser> userManager,
-    ApplicationDbContext context,
-    IAuditService audit,
-    ILogger<AdminUsersController> logger) : Controller
+public class AdminUsersController(AdminUserService service) : Controller
 {
-    private const string CreateFailed = "We couldn't create the account. Please try again.";
+    private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+
+    /// <summary>The searchable, filterable list of accounts, 10 per page, with the "Clients without a trainer" panel.</summary>
+    [HttpGet("")]
+    public async Task<IActionResult> Index(string? search, string? role, string? status, int page = 1) =>
+        View(await service.GetListAsync(search, role, status, page, CurrentUserId));
 
     [HttpGet("Create")]
     public IActionResult Create() => View(new CreateStaffViewModel());
 
-    /// <summary>Creates the user and its role in one transaction, so a failed role assignment leaves no orphan user.</summary>
     [HttpPost("Create"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(CreateStaffViewModel model)
     {
@@ -32,75 +33,65 @@ public class AdminUsersController(
             return Redisplay(model);
         }
 
-        var email = model.Email.Trim();
-        var user = new ApplicationUser
+        var result = await service.CreateStaffAsync(CurrentUserId, model);
+        if (!result.Succeeded)
         {
-            UserName = email,
-            Email = email,
-            FullName = model.FullName.Trim(),
-            Specialty = model.Role == AppRoles.Trainer ? model.Specialty!.Trim() : null,
-            IsActive = true
-        };
-        PlaceholderProfile.Apply(user);
-
-        try
-        {
-            await using var transaction = await context.Database.BeginTransactionAsync();
-
-            var created = await userManager.CreateAsync(user, model.TemporaryPassword);
-            if (!created.Succeeded)
+            foreach (var error in result.Errors)
             {
-                AddIdentityErrors(created);
-                return Redisplay(model);
+                ModelState.AddModelError(error.Field, error.Message);
             }
 
-            var inRole = await userManager.AddToRoleAsync(user, model.Role);
-            if (!inRole.Succeeded)
-            {
-                // Leaving the transaction uncommitted removes the half-created user.
-                logger.LogError("Adding a new staff user to a role failed: {Errors}", string.Join(", ", inRole.Errors.Select(e => e.Code)));
-                ModelState.AddModelError(string.Empty, CreateFailed);
-                return Redisplay(model);
-            }
-
-            await transaction.CommitAsync();
-        }
-        catch (DbUpdateException ex)
-        {
-            logger.LogError(ex, "Creating a staff account failed while saving.");
-            ModelState.AddModelError(string.Empty, CreateFailed);
             return Redisplay(model);
         }
 
-        await audit.LogAsync(userManager.GetUserId(User), "AdminCreateUser", $"Created user {user.Id} as {model.Role}");
         TempData["StatusMessage"] = $"{model.Role} account created.";
         return Redirect(DashboardRoutes.Admin);
     }
+
+    [HttpPost("{id}/Deactivate"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> Deactivate(string id, AdminUserActionViewModel model) =>
+        Respond(await service.DeactivateAsync(CurrentUserId, id), model);
+
+    [HttpPost("{id}/Reactivate"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reactivate(string id, AdminUserActionViewModel model) =>
+        Respond(await service.ReactivateAsync(CurrentUserId, id), model);
+
+    /// <summary>Assigns or reassigns a Client to the chosen Trainer (form field trainerId).</summary>
+    [HttpPost("{id}/Assign"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> Assign(string id, AssignTrainerViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Choose a trainer.";
+            return BackToList(model);
+        }
+
+        return Respond(await service.AssignAsync(CurrentUserId, id, model.SelectedTrainerId!), model);
+    }
+
+    [HttpPost("{id}/Unassign"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> Unassign(string id, AdminUserActionViewModel model) =>
+        Respond(await service.UnassignAsync(CurrentUserId, id), model);
+
+    // Unknown id is the 404 page; otherwise the message is shown on the list with the filters kept.
+    private IActionResult Respond(AdminActionResult result, AdminUserActionViewModel model)
+    {
+        if (result.Outcome == AdminActionOutcome.NotFound)
+        {
+            return NotFound();
+        }
+
+        TempData[result.Outcome is AdminActionOutcome.Refused or AdminActionOutcome.Failed ? "ErrorMessage" : "StatusMessage"] = result.Message;
+        return BackToList(model);
+    }
+
+    private IActionResult BackToList(AdminUserActionViewModel model) =>
+        RedirectToAction(nameof(Index), new { search = model.Search, role = model.RoleFilter, status = model.StatusFilter, page = model.Page });
 
     /// <summary>Shows the form again without echoing the temporary password.</summary>
     private IActionResult Redisplay(CreateStaffViewModel model)
     {
         model.TemporaryPassword = string.Empty;
         return View(model);
-    }
-
-    private void AddIdentityErrors(IdentityResult result)
-    {
-        foreach (var error in result.Errors)
-        {
-            switch (error.Code)
-            {
-                case nameof(IdentityErrorDescriber.DuplicateEmail):
-                case nameof(IdentityErrorDescriber.DuplicateUserName):
-                    ModelState.AddModelError(nameof(CreateStaffViewModel.Email), "That email address is already registered.");
-                    break;
-                case var code when code.StartsWith("Password", StringComparison.Ordinal):
-                    ModelState.AddModelError(nameof(CreateStaffViewModel.TemporaryPassword), error.Description);
-                    break;
-                default:
-                    ModelState.AddModelError(string.Empty, CreateFailed);
-                    break;
-            }
-        }
     }
 }

@@ -21,7 +21,10 @@ public sealed class AuthorizationSweepTests
     [DataRow("/Dashboard/Trainer", Login, Denied, Ok, Denied)]
     [DataRow("/Dashboard/Admin", Login, Denied, Denied, Ok)]
     [DataRow("/Manage", Login, Ok, Ok, Ok)]
+    [DataRow("/Trainer/Client/no-such-user/WeightData", Login, Denied, Denied, Denied)]   // a Trainer with no such assigned Client is denied too
+    [DataRow("/Trainer/Client/no-such-user", Login, Denied, Denied, Denied)]
     [DataRow("/Admin/Users/Create", Login, Denied, Denied, Ok)]
+    [DataRow("/Admin/Users", Login, Denied, Denied, Ok)]
     [DataRow("/__test/protected", Login, Ok, Ok, Ok)]
     [DataRow("/__test/admin-only", Login, Denied, Denied, Ok)]
     public async Task RoleMatrix_EveryExistingEndpoint(string path, string anonymous, string client, string trainer, string admin)

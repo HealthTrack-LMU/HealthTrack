@@ -30,6 +30,8 @@ public class ApplicationUser : IdentityUser
     public DateTime PrivacyConsentAt { get; set; }
     public DateTime? LastLoginAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Reminder preferences (REQ-FUNC-8.5): a switched-off type creates no reminders.
     public bool WorkoutReminders { get; set; } = true;
     public bool MealReminders { get; set; } = true;
     public bool AppointmentReminders { get; set; } = true;

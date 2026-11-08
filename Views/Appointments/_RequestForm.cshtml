@@ -1,0 +1,45 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model AppointmentRequestViewModel
+@{
+    // The request fields, shared by the popup on the Appointments page and the full Form page.
+    // The caller supplies the <form>, the buttons and ViewBag.Providers.
+    var providers = ViewBag.Providers as List<SelectListItem> ?? [];
+}
+
+<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+<div class="app-dialog-grid">
+    <div class="full">
+        <label asp-for="ProviderId" class="form-label"></label>
+        <select asp-for="ProviderId" asp-items="providers" class="form-control">
+            <option value="">Choose a provider</option>
+        </select>
+        <span asp-validation-for="ProviderId" class="text-danger"></span>
+    </div>
+    <div>
+        <label asp-for="Date" class="form-label"></label>
+        @* min stops the date picker from choosing a past day *@
+        <input asp-for="Date" class="form-control" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+        <span asp-validation-for="Date" class="text-danger"></span>
+    </div>
+    <div>
+        <label asp-for="Time" class="form-label"></label>
+        <input asp-for="Time" class="form-control" />
+        <span asp-validation-for="Time" class="text-danger"></span>
+    </div>
+    <div>
+        <label asp-for="DurationMinutes" class="form-label"></label>
+        <select asp-for="DurationMinutes" class="form-control">
+            <option value="30">30 minutes</option>
+            <option value="45">45 minutes</option>
+            <option value="60">60 minutes</option>
+        </select>
+        <span asp-validation-for="DurationMinutes" class="text-danger"></span>
+    </div>
+    <div class="full">
+        <label asp-for="Reason" class="form-label"></label>
+        <textarea asp-for="Reason" class="form-control" rows="3" maxlength="500"
+                  placeholder="What would you like to discuss?"></textarea>
+        <span asp-validation-for="Reason" class="text-danger"></span>
+    </div>
+</div>

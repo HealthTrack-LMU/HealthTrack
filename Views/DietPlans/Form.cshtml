@@ -1,0 +1,87 @@
+@* Shared form for creating and editing a diet plan. *@
+@model DietPlanViewModel
+@{
+    // If the plan already has an Id we are editing, otherwise creating.
+    var editing = Model.Id.HasValue;
+    ViewData["Title"] = editing ? "Edit diet plan" : "New diet plan";
+
+    // Meal type dropdown values (Breakfast, Lunch, ...).
+    var mealTypes = Enum.GetValues<MealType>().Select(m => new SelectListItem(m.ToString(), m.ToString())).ToList();
+    ViewData["MealTypes"] = mealTypes;   // read by the _MealRow partial
+}
+
+<partial name="_PageStyles" />
+<h2 class="h4 mb-3">@ViewData["Title"]</h2>
+
+<form asp-action="@(editing ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" novalidate>
+    @* General errors, for example "plan could not be saved". *@
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <span asp-validation-for="Items" class="text-danger d-block"></span>
+
+    @* Plan header: client, title, calorie target and dates. *@
+    <div class="card mb-3"><div class="card-body">
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label asp-for="ClientId" class="form-label">Client</label>
+                @if (editing)
+                {
+                    @* The client of an existing plan cannot be changed. *@
+                    <select asp-for="ClientId" asp-items="Model.Clients" class="form-select" disabled></select>
+                    <input type="hidden" asp-for="ClientId" />
+                }
+                else
+                {
+                    <select asp-for="ClientId" asp-items="Model.Clients" class="form-select"><option value="">Choose a client...</option></select>
+                }
+                <span asp-validation-for="ClientId" class="text-danger"></span>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label asp-for="Title" class="form-label"></label>
+                <input asp-for="Title" class="form-control" />
+                <span asp-validation-for="Title" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <label asp-for="DailyCalorieTarget" class="form-label"></label>
+                <input asp-for="DailyCalorieTarget" class="form-control" type="number" min="500" max="6000" />
+                <span asp-validation-for="DailyCalorieTarget" class="text-danger"></span>
+            </div>
+            <div class="col-md-4 mb-3">
+                <label asp-for="StartDate" class="form-label"></label>
+                <input asp-for="StartDate" class="form-control" />
+                <span asp-validation-for="StartDate" class="text-danger"></span>
+            </div>
+            <div class="col-md-4 mb-3">
+                <label asp-for="EndDate" class="form-label"></label>
+                <input asp-for="EndDate" class="form-control" />
+                <span asp-validation-for="EndDate" class="text-danger"></span>
+            </div>
+        </div>
+    </div></div>
+
+    @* One row per meal. The names Items[0], Items[1]... let MVC build the list. *@
+    <h2 class="h5">Meals</h2>
+    <div id="rows" data-rows>
+        @for (var i = 0; i < Model.Items.Count; i++)
+        {
+            <partial name="_MealRow" for="Items[i]" />
+        }
+    </div>
+    <button type="button" class="btn btn-outline-success btn-sm mb-3" onclick="htAddRow('rows','rowTemplate')">Add meal</button>
+
+    <div>
+        <button type="submit" class="btn btn-success">Save plan</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
+    </div>
+</form>
+
+@* Hidden blank row. "Add meal" copies this and the script renumbers it. *@
+<template id="rowTemplate">
+    @await Html.PartialAsync("_MealRow", new DietPlanItemViewModel(), new ViewDataDictionary(ViewData) { TemplateInfo = { HtmlFieldPrefix = "Items[0]" } })
+</template>
+
+@* Loads the validation scripts and the add/remove row helpers. *@
+@section Scripts {
+    <partial name="_FormScripts" />
+}

@@ -1,0 +1,26 @@
+@using HealthTrack.Models
+@model AppointmentRequestViewModel
+@{
+    ViewData["Title"] = "Request an appointment";
+}
+
+<partial name="_PageStyles" />
+
+<div class="row justify-content-center">
+    <div class="col-lg-7 log-form">
+        <h2 class="h4 mb-3">Request an appointment</h2>
+
+        <form asp-action="Create" method="post" novalidate>
+            <partial name="_RequestForm" model="Model" />
+
+            <div class="mt-3">
+                <button type="submit" class="btn btn-primary">Send request</button>
+                <a class="btn btn-outline-secondary" asp-action="Index">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_FormScripts" />
+}

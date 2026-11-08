@@ -1,0 +1,96 @@
+/* Styling for the plan, log, measurement and appointment pages (Components 5 and 6).
+   It only uses the colour and size variables from site.css, so it matches the approved prototype. */
+
+/* ---- Page heading: big title and a small grey line under it ---- */
+.page-head { margin-bottom: 1.25rem; }
+.page-head h2 { margin: 0 0 .2rem; font-size: 1.5rem; font-weight: 800; }
+.page-head p { margin: 0; color: var(--text-muted); }
+/* Heading on the left, a button on the right */
+.page-head-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .75rem; }
+
+/* ---- Tabs with an underline (Workout plans | Diet plans) ---- */
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem; }
+.tabs a {
+  padding: .7rem 1.1rem; margin-bottom: -1px; text-decoration: none; font-weight: 600;
+  color: var(--text-muted); border-bottom: 2px solid transparent;
+}
+.tabs a:hover { color: var(--text); }
+/* The tab of the current page is green with a green line */
+.tabs a.active { color: var(--accent-ink); border-bottom-color: var(--accent); }
+.tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-sm); }
+
+/* ---- Plan cards: a grid, one white rounded card per plan ---- */
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 1.25rem; align-items: start; }
+.plan-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 1.5rem; box-shadow: var(--shadow-sm);
+}
+/* Title on the left, Active/Archived pill on the right */
+.plan-card-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .6rem; }
+.plan-card-head h3 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+.plan-meta { color: var(--text-muted); margin: 0 0 1rem; }
+/* Row of View / Edit / Archive buttons */
+.plan-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.plan-actions form { margin: 0; }
+
+/* ---- Status pills (small rounded labels) ---- */
+.pill { display: inline-block; padding: .2rem .75rem; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.pill-success { background: var(--success-bg); color: var(--success); }   /* green: Active, Approved */
+.pill-muted { background: var(--surface-sunken); color: var(--text-muted); } /* grey: Archived, Cancelled */
+.pill-warning { background: var(--warning-bg); color: var(--warning); }   /* yellow: Pending */
+.pill-danger { background: var(--danger-bg); color: var(--danger); }     /* red: Rejected */
+.pill-info { background: var(--info-bg); color: var(--info); }           /* blue: Completed */
+
+/* ---- Table with rounded corners and a light blue header row ---- */
+.table-wrap { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-x: auto; background: var(--surface); }
+.data-table { width: 100%; border-collapse: collapse; margin: 0; }
+.data-table th {
+  background: var(--surface-alt); color: var(--text-muted); font-size: .72rem; font-weight: 700;
+  letter-spacing: .06em; text-transform: uppercase; text-align: left; padding: .85rem 1.1rem; white-space: nowrap;
+}
+.data-table td { padding: .85rem 1.1rem; border-top: 1px solid var(--border); vertical-align: middle; }
+.data-table tbody tr:hover { background: var(--surface-sunken); }
+
+/* ---- White boxes on the appointments page ---- */
+.section-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow-sm); margin-bottom: 1.25rem; }
+.section-card h3 { font-size: 1.05rem; font-weight: 800; margin: 0 0 1rem; }
+
+/* ---- One exercise row in the plan form ---- */
+.item-row { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .75rem; margin-bottom: .6rem; }
+
+/* ---- Message when there is nothing to show ---- */
+.empty-state { text-align: center; color: var(--text-muted); padding: 2.5rem 1rem; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
+
+/* ---- Section heading above a group of plans (Active plans | Past plans) ---- */
+.plan-section-title { font-size: 1.1rem; font-weight: 700; margin: 1.75rem 0 .75rem; }
+.plan-section-note { color: var(--text-muted); margin: 0 0 1rem; }
+
+/* ---- Tighter table cells so the plan tables fit inside the cards with the newer layout ---- */
+.data-table th, .data-table td { padding-left: .75rem; padding-right: .75rem; }
+
+/* Popup dialog (used by Add workout) */
+.app-dialog { border: 0; border-radius: 1.25rem; padding: 0; width: min(640px, 92vw); box-shadow: 0 20px 60px rgba(0, 0, 0, .25); }
+.app-dialog::backdrop { background: rgba(15, 23, 42, .55); }
+.app-dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 1.1rem 1.5rem; border-bottom: 1px solid #e5e7eb; }
+.app-dialog-head h3 { margin: 0; font-size: 1.15rem; }
+.app-dialog-close { background: none; border: 0; font-size: 1.1rem; cursor: pointer; }
+.app-dialog-body { padding: 1.25rem 1.5rem; }
+.app-dialog-foot { display: flex; justify-content: flex-end; gap: .75rem; padding: 1rem 1.5rem; border-top: 1px solid #e5e7eb; }
+.app-dialog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.app-dialog-grid .full { grid-column: 1 / -1; }
+@media (max-width: 560px) { .app-dialog-grid { grid-template-columns: 1fr; } }
+
+/* Visible borders for log form inputs (full page and popup) */
+.log-form .form-control,
+.app-dialog .form-control {
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: .75rem;
+    padding: .6rem .85rem;
+}
+.log-form .form-control:focus,
+.app-dialog .form-control:focus {
+    border-color: #0f766e;
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, .15);
+    outline: none;
+}

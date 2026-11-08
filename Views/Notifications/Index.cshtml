@@ -1,0 +1,63 @@
+@using HealthTrack.Models
+@model HealthTrack.ViewModels.NotificationListViewModel
+@{
+    ViewData["Title"] = "Notifications";
+    ViewData["Page"] = Model.Page;
+    ViewData["Pages"] = Model.Pages;
+
+    // The type is also written as hidden text, so it is not shown by the icon alone.
+    static string TypeName(NotificationType type) => type switch
+    {
+        NotificationType.WorkoutReminder => "Workout reminder",
+        NotificationType.MealReminder => "Meal reminder",
+        NotificationType.AppointmentReminder => "Appointment reminder",
+        _ => "Alert"
+    };
+}
+
+<partial name="_PageStyles" />
+<partial name="_StatusMessages" />
+
+<div class="page-head page-head-row">
+    <div>
+        <h2>Notifications</h2>
+        <p class="muted">Reminders and alerts, newest first.</p>
+    </div>
+    @if (Model.UnreadCount > 0)
+    {
+        <form asp-action="MarkAllRead" asp-route-page="@Model.Page" method="post">
+            <button type="submit" class="btn btn-secondary">Mark all as read</button>
+        </form>
+    }
+</div>
+
+@if (Model.Items.Count == 0)
+{
+    <p class="muted">You have no notifications.</p>
+}
+else
+{
+    <div class="card" style="padding:0">
+        <div class="notif-list" style="max-height:none">
+            @foreach (var n in Model.Items)
+            {
+                var local = DateTime.SpecifyKind(n.CreatedAt, DateTimeKind.Utc).ToLocalTime();
+                <div class="notif-item@(n.IsRead ? "" : " unread")">
+                    <span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/></svg></span>
+                    <div class="txt">
+                        <span class="visually-hidden">@TypeName(n.Type): </span>@n.Message
+                        <div class="time"><time datetime="@n.CreatedAt.ToString("yyyy-MM-ddTHH:mm:ssZ")">@local.ToString("dd MMM yyyy, HH:mm")</time></div>
+                    </div>
+                    @if (!n.IsRead)
+                    {
+                        <form asp-action="MarkRead" asp-route-id="@n.Id" asp-route-page="@Model.Page" method="post" class="ms-auto">
+                            <button type="submit" class="btn btn-sm btn-ghost">Mark as read</button>
+                        </form>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<partial name="_LogPager" />

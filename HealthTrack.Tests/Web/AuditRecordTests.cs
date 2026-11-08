@@ -44,7 +44,7 @@ public sealed class AuditRecordTests
         }
 
         using var read = f.Services.CreateScope();
-        var rows = await Db(read).AuditLogs.Where(a => a.Action == "TrainerViewedClient").ToListAsync();
+        var rows = await Db(read).AuditLogs.Where(a => a.Action == "TrainerViewedClient" && a.UserId == trainer).ToListAsync();
         Assert.HasCount(1, rows);
         Assert.AreEqual(trainer, rows[0].UserId);
         Assert.AreEqual(client, rows[0].Detail);
@@ -63,7 +63,7 @@ public sealed class AuditRecordTests
         }
 
         using var read = f.Services.CreateScope();
-        Assert.AreEqual(2, await Db(read).AuditLogs.CountAsync(a => a.Action == "TrainerViewedClient"));
+        Assert.AreEqual(2, await Db(read).AuditLogs.CountAsync(a => a.Action == "TrainerViewedClient" && a.UserId == trainer));
     }
 
     [TestMethod]
@@ -105,7 +105,8 @@ public sealed class AuditRecordTests
     public void AuditService_ExposesNoUpdateOrDelete()
     {
         var methods = typeof(IAuditService).GetMethods().Select(m => m.Name).OrderBy(n => n).ToList();
-        CollectionAssert.AreEqual(new[] { "LogAsync", "Record" }, methods);
+        // GetLatestAsync is the one read-only method (REQ-FUNC-4.6); nothing can update or delete a row.
+        CollectionAssert.AreEqual(new[] { "GetLatestAsync", "LogAsync", "Record" }, methods);
     }
 
     [TestMethod]

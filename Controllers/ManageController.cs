@@ -15,7 +15,38 @@ public class ManageController(
     IAuditService audit) : Controller
 {
     [HttpGet]
-    public IActionResult Index() => View(new ChangePasswordViewModel());
+    public async Task<IActionResult> Index()
+    {
+        await LoadRemindersAsync();
+        return View(new ChangePasswordViewModel());
+    }
+
+    /// <summary>Saves the three reminder switches of the signed-in user (REQ-FUNC-8.5); only those three values are read from the form.</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reminders(ReminderSettingsViewModel model)
+    {
+        var user = await userManager.GetUserAsync(User);
+        if (user is null)
+        {
+            return Challenge();
+        }
+
+        user.WorkoutReminders = model.WorkoutReminders;
+        user.MealReminders = model.MealReminders;
+        user.AppointmentReminders = model.AppointmentReminders;
+
+        var result = await userManager.UpdateAsync(user);
+        if (!result.Succeeded)
+        {
+            TempData["ReminderError"] = "Your reminder settings could not be saved. Please try again.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        await audit.LogAsync(user.Id, "ReminderSettingsChanged",
+            $"Workout={OnOff(model.WorkoutReminders)}, Meal={OnOff(model.MealReminders)}, Appointment={OnOff(model.AppointmentReminders)}");
+        TempData["ReminderStatus"] = "Your reminder settings have been saved.";
+        return RedirectToAction(nameof(Index));
+    }
 
     /// <summary>Changes the signed-in user's own password; the user comes from the cookie, never from the form.</summary>
     [HttpPost, ValidateAntiForgeryToken]
@@ -23,7 +54,7 @@ public class ManageController(
     {
         if (!ModelState.IsValid)
         {
-            return Redisplay(model);
+            return await RedisplayAsync(model);
         }
 
         var user = await userManager.GetUserAsync(User);
@@ -44,7 +75,7 @@ public class ManageController(
             }
 
             await audit.LogAsync(user.Id, "ChangePasswordFailed");
-            return Redisplay(model);
+            return await RedisplayAsync(model);
         }
 
         // The new hash changes the security stamp; refresh the cookie so this session stays signed in.
@@ -54,10 +85,25 @@ public class ManageController(
         return RedirectToAction(nameof(Index));
     }
 
-    /// <summary>Shows the form again without echoing any password back.</summary>
-    private IActionResult Redisplay(ChangePasswordViewModel model)
+    /// <summary>Shows the form again without echoing any password back; the reminder card keeps its stored values.</summary>
+    private async Task<IActionResult> RedisplayAsync(ChangePasswordViewModel model)
     {
         model.CurrentPassword = model.NewPassword = model.ConfirmNewPassword = string.Empty;
+        await LoadRemindersAsync();
         return View(model);
     }
+
+    /// <summary>Puts the user's stored reminder switches where the reminder card reads them.</summary>
+    private async Task LoadRemindersAsync()
+    {
+        var user = await userManager.GetUserAsync(User);
+        ViewData["Reminders"] = new ReminderSettingsViewModel
+        {
+            WorkoutReminders = user?.WorkoutReminders ?? true,
+            MealReminders = user?.MealReminders ?? true,
+            AppointmentReminders = user?.AppointmentReminders ?? true
+        };
+    }
+
+    private static string OnOff(bool on) => on ? "on" : "off";
 }

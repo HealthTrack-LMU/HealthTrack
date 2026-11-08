@@ -1,0 +1,6 @@
+@* Hidden fields that carry the current list filters through a row action, so the redirect returns to the same view. *@
+@model HealthTrack.ViewModels.AdminUserListViewModel
+<input type="hidden" name="Search" value="@Model.Search" />
+<input type="hidden" name="RoleFilter" value="@Model.Role" />
+<input type="hidden" name="StatusFilter" value="@Model.Status" />
+<input type="hidden" name="Page" value="@Model.Page" />

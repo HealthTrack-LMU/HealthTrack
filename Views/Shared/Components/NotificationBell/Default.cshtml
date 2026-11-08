@@ -1,0 +1,10 @@
+@model int
+@* Bell link with the unread count; the badge is capped at 99+ and hidden at 0. *@
+<a class="btn btn-icon btn-ghost bell position-relative" href="/Notifications"
+   aria-label="@(Model > 0 ? $"Notifications, {Model} unread" : "Notifications")">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/><path d="M9.5 20a2.5 2.5 0 0 0 5 0"/></svg>
+    @if (Model > 0)
+    {
+        <span class="badge-dot">@(Model > 99 ? "99+" : Model.ToString())</span>
+    }
+</a>

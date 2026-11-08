@@ -35,6 +35,9 @@
     </form>
 </section>
 
+@{ var reminders = (ReminderSettingsViewModel)ViewData["Reminders"]!; }
+<partial name="_ReminderSettings" model="reminders" />
+
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }

@@ -1,0 +1,7 @@
+@* Tabs shared by the three log pages. Model = the active tab name: "workouts", "meals" or "measurements". *@
+@model string
+<nav class="tabs" aria-label="Log type">
+    <a href="/WorkoutLogs" class="@(Model == "workouts" ? "active" : "")">Workouts</a>
+    <a href="/MealLogs" class="@(Model == "meals" ? "active" : "")">Meals</a>
+    <a href="/Measurements" class="@(Model == "measurements" ? "active" : "")">Measurements</a>
+</nav>
