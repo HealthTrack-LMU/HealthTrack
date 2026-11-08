@@ -56,6 +56,50 @@ public class ProgressService
         return new ClientTilesDto(current, change, burned, eaten, target);
     }
 
+    /// <summary>
+    /// The Trainer dashboard table (REQ-FUNC-3.1, BR-03): every Client assigned to this Trainer, deactivated ones included
+    /// (BR-09), by name. One query returns the rows with scalar subqueries for the newest measurement, the last activity
+    /// date and the newest active workout plan covering today, so no log or measurement row is loaded. BMI is computed from
+    /// the newest measurement. Then the 7-day adherence (today and the previous 6 days, as on the Client dashboard) is
+    /// asked once per ACTIVE Client; deactivated Clients get none.
+    /// </summary>
+    public async Task<List<AssignedClientSummary>> GetAssignedClientSummariesAsync(string trainerId, DateOnly today)
+    {
+        var rows = await _context.Users.AsNoTracking()
+            .Where(u => u.TrainerId == trainerId)
+            .OrderBy(u => u.FullName).ThenBy(u => u.Id)
+            .Select(u => new
+            {
+                u.Id,
+                u.FullName,
+                u.IsActive,
+                Weight = _context.HealthMeasurements.Where(m => m.ClientId == u.Id)
+                    .OrderByDescending(m => m.MeasuredOn).ThenByDescending(m => m.Id).Select(m => (decimal?)m.WeightKg).FirstOrDefault(),
+                Height = _context.HealthMeasurements.Where(m => m.ClientId == u.Id)
+                    .OrderByDescending(m => m.MeasuredOn).ThenByDescending(m => m.Id).Select(m => (decimal?)m.HeightCm).FirstOrDefault(),
+                LastWorkout = _context.WorkoutLogs.Where(l => l.ClientId == u.Id).Max(l => (DateOnly?)l.LogDate),
+                LastMeal = _context.MealLogs.Where(l => l.ClientId == u.Id).Max(l => (DateOnly?)l.LogDate),
+                LastMeasurement = _context.HealthMeasurements.Where(m => m.ClientId == u.Id).Max(m => (DateOnly?)m.MeasuredOn),
+                PlanTitle = _context.WorkoutPlans
+                    .Where(p => p.ClientId == u.Id && p.IsActive && p.StartDate <= today && p.EndDate >= today)
+                    .OrderByDescending(p => p.StartDate).ThenByDescending(p => p.Id).Select(p => p.Title).FirstOrDefault()
+            })
+            .ToListAsync();
+
+        var result = new List<AssignedClientSummary>(rows.Count);
+        foreach (var row in rows)
+        {
+            decimal? bmi = row.Weight is { } weight && row.Height is { } height ? HealthMeasurement.CalculateBmi(weight, height) : null;
+            var last = new[] { row.LastWorkout, row.LastMeal, row.LastMeasurement }.Max();
+            var adherence = row.IsActive ? await GetAdherenceAsync(row.Id, today.AddDays(-6), today) : null;
+
+            result.Add(new AssignedClientSummary(
+                row.Id, row.FullName, row.IsActive, row.PlanTitle, row.Weight, bmi, bmi is { } b ? GetBmiCategory(b) : null, last, adherence));
+        }
+
+        return result;
+    }
+
     /// <summary>BMI from weight in kg and height in cm (BR-06, Appendix C.2); the one formula lives on HealthMeasurement.</summary>
     public decimal CalculateBmi(decimal weightKg, decimal heightCm) => HealthMeasurement.CalculateBmi(weightKg, heightCm);
 
@@ -323,6 +367,14 @@ public class ProgressService
 /// 7 days, calories eaten today and the diet target covering today (null when none).
 /// </summary>
 public sealed record ClientTilesDto(CurrentBmiDto? Current, decimal? WeightChange30Days, int CaloriesBurned7Days, int CaloriesToday, int? CalorieTarget);
+
+/// <summary>
+/// One row of the Trainer dashboard table (REQ-FUNC-3.1). The Bmi is computed from the newest measurement, never stored.
+/// Adherence is null for a deactivated Client (not computed).
+/// </summary>
+public sealed record AssignedClientSummary(
+    string Id, string Name, bool IsActive, string? PlanTitle,
+    decimal? WeightKg, decimal? Bmi, string? BmiCategory, DateOnly? LastActivity, AdherenceResult? Adherence);
 
 /// <summary>One weight reading with its BMI and category.</summary>
 public class WeightTrendDto
