@@ -221,6 +221,7 @@ else if (!isClient)
                                         <input type="hidden" name="id" value="@row.Id" />
                                         <button type="submit" class="btn btn-primary">Approve</button>
                                     </form>
+                                    <button type="button" class="btn btn-ghost" data-dialog-open="update-dialog-@row.Id">Update</button>
                                     <button type="button" class="btn btn-ghost" data-dialog-open="reject-dialog" data-reject-id="@row.Id">Reject</button>
                                 </div>
                             </td>
@@ -228,6 +229,11 @@ else if (!isClient)
                     }
                 </tbody>
             </table>
+            @* The Update popup of each Pending row sits outside the table *@
+            @foreach (var row in pending)
+            {
+                <partial name="_UpdateDialog" model="row" />
+            }
         }
     </section>
 
@@ -263,38 +269,7 @@ else if (!isClient)
                         </div>
                     </div>
 
-                    @* Popup to move this appointment to a new date and time *@
-                    <dialog id="update-dialog-@row.Id" class="app-dialog">
-                        <form asp-action="Update" method="post" novalidate>
-                            <input type="hidden" name="id" value="@row.Id" />
-                            <div class="app-dialog-head">
-                                <h3>Update appointment</h3>
-                                <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
-                            </div>
-                            <div class="app-dialog-body">
-                                <div class="app-dialog-grid">
-                                    <div>
-                                        <label class="form-label" for="up-date-@row.Id">Date</label>
-                                        <input id="up-date-@row.Id" name="date" type="date" class="form-control"
-                                               value="@row.StartLocal.ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-                                    </div>
-                                    <div>
-                                        <label class="form-label" for="up-time-@row.Id">Time</label>
-                                        <input id="up-time-@row.Id" name="time" type="time" class="form-control"
-                                               value="@row.StartLocal.ToString("HH:mm")" />
-                                    </div>
-                                    <div class="full">
-                                        <label class="form-label" for="up-note-@row.Id">Note for the client (optional)</label>
-                                        <textarea id="up-note-@row.Id" name="note" class="form-control" rows="3" maxlength="500">@row.ProviderNote</textarea>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="app-dialog-foot">
-                                <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
-                                <button type="submit" class="btn btn-primary">Save changes</button>
-                            </div>
-                        </form>
-                    </dialog>
+                    <partial name="_UpdateDialog" model="row" />
                 }
             </div>
         }
