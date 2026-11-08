@@ -298,6 +298,7 @@ The full list is in [docs/security-checklist.md](docs/security-checklist.md). In
 - A locked-out account returns faster than a wrong password.
 - The plan-link dropdown on the log forms offers today's plan items only.
 - A Client can have several active plans at the same time.
+- **Appointment System:** see the limitations list in [docs/appointment-verification.md](docs/appointment-verification.md).
 
 ## Branching and pull requests
 
