@@ -23,7 +23,8 @@ public sealed partial class SourceScanTests
     // Scripts that call the server with GET only (no state change, so no anti-forgery token). Key: file relative to the project root.
     private static readonly Dictionary<string, string> GetOnlyScripts = new()
     {
-        ["wwwroot/js/progress.js"] = "reads the three read-only chart endpoints of /Progress with GET"
+        ["wwwroot/js/progress.js"] = "reads the three read-only chart endpoints of /Progress with GET",
+        ["wwwroot/js/client-dashboard.js"] = "reads the read-only /Progress/WeightData chart feed with GET"
     };
 
     // Controllers/actions allowed to skip the anti-forgery check. Empty on purpose.
