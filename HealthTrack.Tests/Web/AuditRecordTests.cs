@@ -105,7 +105,8 @@ public sealed class AuditRecordTests
     public void AuditService_ExposesNoUpdateOrDelete()
     {
         var methods = typeof(IAuditService).GetMethods().Select(m => m.Name).OrderBy(n => n).ToList();
-        CollectionAssert.AreEqual(new[] { "LogAsync", "Record" }, methods);
+        // GetLatestAsync is the one read-only method (REQ-FUNC-4.6); nothing can update or delete a row.
+        CollectionAssert.AreEqual(new[] { "GetLatestAsync", "LogAsync", "Record" }, methods);
     }
 
     [TestMethod]
