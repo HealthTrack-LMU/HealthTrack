@@ -36,7 +36,7 @@ public sealed class ClientDashboardServiceTests : AdminUserServiceTestBase
     }
 
     // The way the app builds the service per request, with the given caller (null role = anonymous).
-    private static DashboardService Dashboard(ApplicationDbContext db, string? userId, string? role, ILogger<FeedbackService>? feedbackLog = null)
+    internal static DashboardService Dashboard(ApplicationDbContext db, string? userId, string? role, ILogger<FeedbackService>? feedbackLog = null)
     {
         var http = new DefaultHttpContext();
         if (userId is not null && role is not null)
