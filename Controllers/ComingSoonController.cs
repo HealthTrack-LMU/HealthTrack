@@ -14,9 +14,6 @@ public class ComingSoonController : Controller
     [HttpGet("/Trainer/Client/{id}"), Authorize(Roles = AppRoles.Trainer)]
     public IActionResult TrainerClient(string id) => Soon("Client detail", "clients");
 
-    [HttpGet("/Admin/Users"), Authorize(Roles = AppRoles.Administrator)]
-    public IActionResult AdminUsers() => Soon("Users", "clients");
-
     private IActionResult Soon(string title, string icon)
     {
         ViewData["Title"] = title;
