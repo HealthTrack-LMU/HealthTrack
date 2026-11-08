@@ -248,6 +248,77 @@ public sealed class AppointmentUiTests
         Assert.AreEqual(AppointmentStatus.Approved, (await LoadAsync(w.F, id)).Status);
     }
 
+    // ---- Access: other provider, Administrator, anonymous, missing token (BR-02, BR-03, BR-08) ----
+
+    // Reject, Cancel and Update by a Trainer who is not the provider: denied and nothing changes.
+    [TestMethod]
+    [DataRow("Reject", AppointmentStatus.Pending)]
+    [DataRow("Cancel", AppointmentStatus.Approved)]
+    [DataRow("Update", AppointmentStatus.Approved)]
+    public async Task GivenAnotherProvider_WhenRejectingCancellingOrUpdating_ThenAccessIsDeniedAndNothingChanges(
+        string action, AppointmentStatus status)
+    {
+        using var w = await World.CreateAsync();
+        var id = await SeedAsync(w.F, w.Client, w.Provider, Slot(10), Slot(11), status);
+        using var other = As(w.F, w.Other, AppRoles.Trainer);
+        var form = IdForm(id, "hijack");
+        if (action == "Update")
+        {
+            form.Add(new("date", DateOnly.FromDateTime(Day).ToString("yyyy-MM-dd")));
+            form.Add(new("time", "16:00"));
+        }
+
+        var response = await FormHelper.PostFormAsync(other, Page, $"/Appointments/{action}", form);
+
+        Assert.IsTrue(IsAccessDenied(response));
+        var saved = await LoadAsync(w.F, id);
+        Assert.AreEqual(status, saved.Status);
+        Assert.AreEqual(Slot(10), saved.StartUtc);
+        Assert.IsNull(saved.ProviderNote);
+    }
+
+    // An Administrator is denied on the page and on every action (BR-08); an anonymous user goes to login.
+    [TestMethod]
+    public async Task GivenAdministratorOrAnonymous_WhenUsingAppointments_ThenAdminIsDeniedAndAnonymousGoesToLogin()
+    {
+        using var w = await World.CreateAsync();
+        var admin = await w.F.CreateUserAsync("ui-admin@test.local", "Str0ng!Pass", AppRoles.Administrator);
+        var id = await SeedAsync(w.F, w.Client, w.Provider, Slot(10), Slot(11), AppointmentStatus.Pending);
+        string[] actions = ["Create", "Approve", "Reject", "Complete", "Cancel", "Update"];
+
+        using var adminHttp = As(w.F, admin, AppRoles.Administrator);
+        Assert.IsTrue(IsAccessDenied(await adminHttp.GetAsync(Page)));
+        foreach (var action in actions)
+            Assert.IsTrue(IsAccessDenied(await FormHelper.PostFormAsync(adminHttp, "/Manage", $"/Appointments/{action}", IdForm(id))), action);
+
+        using var anon = w.F.CreateTestClient();
+        var page = await anon.GetAsync(Page);
+        Assert.AreEqual("/Account/Login", page.Headers.Location!.AbsolutePath);
+        foreach (var action in actions)
+        {
+            var response = await FormHelper.PostFormAsync(anon, "/Account/Login", $"/Appointments/{action}", IdForm(id));
+            Assert.AreEqual("/Account/Login", response.Headers.Location!.AbsolutePath, action);
+        }
+        Assert.AreEqual(AppointmentStatus.Pending, (await LoadAsync(w.F, id)).Status);
+    }
+
+    // A state-changing POST without the anti-forgery token is rejected and changes nothing.
+    [TestMethod]
+    [DataRow("Approve")]
+    [DataRow("Reject")]
+    [DataRow("Complete")]
+    public async Task GivenNoAntiforgeryToken_WhenTrainerPosts_ThenItIsRejectedAndNothingChanges(string action)
+    {
+        using var w = await World.CreateAsync();
+        var id = await SeedStartedAsync(w.F, w.Client, w.Provider, 10, AppointmentStatus.Pending);
+        using var trainer = w.AsProvider();
+
+        var response = await FormHelper.PostFormAsync(trainer, Page, $"/Appointments/{action}", IdForm(id), withToken: false);
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.AreEqual(AppointmentStatus.Pending, (await LoadAsync(w.F, id)).Status);
+    }
+
     // ---- 5. Trainer page HTML ----
 
     [TestMethod]
