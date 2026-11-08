@@ -32,7 +32,7 @@ Traceability from the SRS (Section 3, REQ-FUNC-7.1 to 7.8) to code and tests. Al
 - Appointments per trainer count all statuses whose start is inside the period.
 - The engagement average uses the logs (workouts, meals, measurements) of Clients who logged in during that same week.
 - Report pages and exports use the local date for the default 30-day period; the longest accepted period is 366 days.
-- The Client dashboard still runs on sample data and belongs to Component 2.
+- The Client dashboard is live and reuses `ProgressService` for its tiles and weight chart feed (see [dashboards-verification.md](dashboards-verification.md)).
 - CSV files start with a UTF-8 byte order mark. Text cells that start with `=`, `+`, `-` or `@` get a leading single quote.
 - Engagement counts logins from `AuditLog` rows with Action "Login", not from `ApplicationUser.LastLoginAt`: that column holds only the latest login, so it cannot give weekly counts.
 - The Client charts use fixed windows: calories burned = the last 8 weeks, calories consumed = the last 14 days. Only the weight chart has a range selector (30, 90, 365 days), as REQ-FUNC-7.1 requires.
@@ -41,16 +41,19 @@ Traceability from the SRS (Section 3, REQ-FUNC-7.1 to 7.8) to code and tests. Al
 - Deactivated Clients stay in the Trainer performance report (BR-09) and are marked "Deactivated".
 - Chart drawing and page appearance were not checked in a real browser. `progress.js` and `reports.js` were each run once against hand-written stubs in Node (a fake DOM, fake Chart and fake fetch); that run is not a browser test and is not part of the suite.
 
-## Hand-off for the dashboards (Components 2 to 4)
+## Live data sources of the dashboards (Components 2 to 4)
 
-The Client, Trainer and Administrator dashboards still render from `Data/dashboard-sample.json`. They can call these scoped services (register in DI already; every method takes the Client id and filters by it):
+The Client, Trainer and Administrator dashboards read live data; there is no sample file any more. Every `ProgressService` method takes the Client id and filters by it in SQL; the caller decides which ids are allowed (the signed-in Client, or the Trainer's assigned Clients).
 
-| Method | Returns |
-| --- | --- |
-| `ProgressService.GetCurrentBmiAsync(clientId)` | `CurrentBmiDto?` (MeasuredOn, WeightKg, HeightCm, Bmi, Category), null without measurements |
-| `ProgressService.GetWeightTrendAsync(clientId, 30)` | `List<WeightTrendDto>` (Date, Weight, Bmi, Category); the days must be 30, 90 or 365 |
-| `ProgressService.GetWeeklyCaloriesAsync(clientId, weeks)` | `List<WeeklyCaloriesDto>` (WeekStart, WeekLabel, TotalCaloriesBurned), empty when there are no logs |
-| `ProgressService.GetAdherenceAsync(clientId, from, to)` | `AdherenceResult` (Scheduled, Done, Percentage?, Display) |
+| Method | Returns | Used by |
+| --- | --- | --- |
+| `ProgressService.GetCurrentBmiAsync(clientId)` | `CurrentBmiDto?` (MeasuredOn, WeightKg, HeightCm, Bmi, Category), null without measurements | Client tiles, Trainer client detail header |
+| `ProgressService.GetWeightTrendAsync(clientId, 30)` | `List<WeightTrendDto>` (Date, Weight, Bmi, Category); the days must be 30, 90 or 365 | `/Progress/WeightData` (Client chart), `/Trainer/Client/{id}/WeightData`, the 30-day change tile |
+| `ProgressService.GetWeeklyCaloriesAsync(clientId, weeks)` | `List<WeeklyCaloriesDto>` (WeekStart, WeekLabel, TotalCaloriesBurned), empty when there are no logs | Progress page, Trainer client detail chart |
+| `ProgressService.GetDailyCalorieComparisonAsync(clientId, days)` | consumed calories per day against the diet target | Progress page, Trainer client detail chart |
+| `ProgressService.GetAdherenceAsync(clientId, from, to)` | `AdherenceResult` (Scheduled, Done, Percentage?, Display) | Trainer dashboard (7 days, once per active Client), Trainer client detail header, Reports |
+| `ProgressService.GetDashboardTilesAsync(clientId)` | `ClientTilesDto`: latest reading, 30-day change, calories burned over 7 days and today, calorie target | Client dashboard |
+| `ProgressService.GetAssignedClientSummariesAsync(trainerId, today)` | one row per assigned Client (latest weight and computed BMI, last activity, active plan title, adherence) | Trainer dashboard |
 
 BMI must always come from `HealthMeasurement.CalculateBmi` or `ProgressService` (BR-06); never store or type it.
 
