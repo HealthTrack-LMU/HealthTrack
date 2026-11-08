@@ -32,13 +32,21 @@
 `AuthorizationConventionTests`, `SourceScanTests`, `LayeringGuardTests`, `EncryptedColumnStorageTests`, `AuditRecordTests`, `ClientDataAccessTests`, `Stage4WebTests`.
 Allowlists live at the top of `SourceScanTests` (Html.Raw, IgnoreAntiforgery, privileged properties) and `AuthorizationConventionTests` (public controllers, personal-data controllers, clientId actions).
 
-## Deferred security tests (pending until the feature services exist)
+## Dashboards (Components 2 to 4)
 
-- Service-based encryption storage and read-back tests (ProgressService, AppointmentService, feedback service).
+- [x] The Client and Trainer are always the signed-in principal (`IAccessScopeService.UserId`); no dashboard or Trainer-page route takes the owner from the request. Missing, non-Client and unassigned ids give the same 403 (`Forbid()`).
+- [x] The Trainer client detail page is audited by `TrainerClientService` before any data is read (`TrainerViewedClient`); if the audit write fails the page is not shown. Sending feedback writes `TrainerSentFeedback` (client id only, never the message).
+- [x] Feedback, notes, blood pressure and heart rate are decrypted in services only; an unreadable value shows "Unavailable" (or a neutral message) and never throws.
+- [x] Administrator pages show counts and account details only; the activity log never shows the audit `Detail` column. Covered end to end by `SecuritySweepTests` (every GET route as every caller, with sentinel text in each kind of private record).
+- [x] Every POST action is authorized (only `Register`, `Login` and `Logout` are anonymous) and the global anti-forgery filter is registered (`SecuritySweepTests`).
+- [ ] Known audit limits (documented, not changed): the Trainer chart feeds are not audited; page 2+ requests are audited only without a view in the previous 30 minutes; the Trainer dashboard summary and Trainer reports are not audited. Actions that write no audit row: appointment requests, a Client's own log changes, marking notifications read.
+
+## Security tests that are still pending
+
 - Update-through-service test: a changed value stores a new ciphertext.
-- BR-08 throwing-double test: `ReportService` works with an `IEncryptionService` that throws if called.
-- "Assigned trainer view creates exactly one audit row" and "unassigned trainer creates zero rows", against a real trainer-facing service method.
-- Real-URL Administrator 403 test, replacing the test-only route `/__test/clients/{clientId}/workout-logs`.
+- BR-08 throwing-double test: `ReportService` works with an `IEncryptionService` that throws if called (today the query-shape tests prove it never reads an encrypted column).
+
+Done since the first version of this file: service-based encryption storage and read-back (feedback in `FeedbackSendTests`), "assigned trainer view creates exactly one audit row" and "unassigned trainer creates zero rows" (`TrainerClientServiceTests`), and the real-URL Administrator 403 tests (`SecuritySweepTests`).
 
 ## Known limitations (state them in the report/Viva)
 
@@ -46,4 +54,4 @@ Allowlists live at the top of `SourceScanTests` (Html.Raw, IgnoreAntiforgery, pr
 - There is no key rotation: changing `Encryption:Key` makes existing encrypted data unreadable.
 - Seeded demo accounts use well-known passwords (the SRS requires them to be listed in the README). They are for demonstration only.
 - Registration reveals whether an email is already registered (needed for the unique-email rule).
-- There is no in-app "request deactivation" button; requests go to an Administrator (admin deactivation is REQ-FUNC-4.3, a later feature).
+- There is no in-app "request deactivation" button; requests go to an Administrator, who deactivates accounts under `/Admin/Users` (REQ-FUNC-4.3).
