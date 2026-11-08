@@ -323,6 +323,48 @@ public sealed class AppointmentTransitionTests
         Assert.AreEqual(AppointmentStatus.Pending, (await f.ReloadAsync(id)).Status);
     }
 
+    // ---- Audit for Reject, provider Cancel and Update ----
+
+    [TestMethod]
+    [DataRow("Reject", "AppointmentRejected", AppointmentStatus.Pending)]
+    [DataRow("Cancel", "AppointmentCancelled", AppointmentStatus.Approved)]
+    [DataRow("Update", "AppointmentUpdated", AppointmentStatus.Approved)]
+    public async Task GivenProviderChange_WhenSaved_ThenExactlyOneAuditEntryIsWrittenForTheProvider(
+        string what, string action, AppointmentStatus status)
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var id = await f.AddAsync(Slot(10), Slot(11), status);
+
+        var result = what switch
+        {
+            "Reject" => await f.Service.RejectAsync(id, f.ProviderId),
+            "Cancel" => await f.Service.CancelAsync(id, f.ProviderId),
+            _ => await f.Service.UpdateAsync(id, f.ProviderId, Tomorrow, new TimeOnly(14, 0), null)
+        };
+
+        Assert.AreEqual(TransitionOutcome.Done, result.Outcome);
+        var rows = await f.Db.AuditLogs.AsNoTracking().ToListAsync();
+        Assert.HasCount(1, rows);
+        Assert.AreEqual(action, rows[0].Action);
+        Assert.AreEqual(f.ProviderId, rows[0].UserId);
+        Assert.AreEqual($"Appointment {id}", rows[0].Detail);
+    }
+
+    [TestMethod]
+    public async Task GivenRefusedReject_WhenTried_ThenNoAuditEntryIsWritten()
+    {
+        using var f = await AppointmentFixture.CreateAsync();
+        var rejected = await f.AddAsync(Slot(10), Slot(11), AppointmentStatus.Rejected);
+        var pending = await f.AddAsync(Slot(12), Slot(13), AppointmentStatus.Pending);
+
+        var again = await f.Service.RejectAsync(rejected, f.ProviderId);
+        var tooLong = await f.Service.RejectAsync(pending, f.ProviderId, new string('x', 501));
+
+        Assert.AreEqual(TransitionOutcome.InvalidChange, again.Outcome);
+        Assert.AreEqual(TransitionOutcome.InvalidChange, tooLong.Outcome);
+        Assert.IsFalse(await f.Db.AuditLogs.AnyAsync());
+    }
+
     // ---- Audit ----
 
     // Every change writes an audit entry for the provider who made it.
