@@ -259,19 +259,21 @@ public sealed class TrainerDashboardWebTests
     }
 
     [TestMethod]
-    public async Task ClientPage_Assigned_Is200_WithNoClientData()
+    public async Task ClientPage_Assigned_Is200_AndShowsThatClientsData()
     {
         var w = await GuardWorldAsync();
         using var _ = w.F;
-        Edit(w.F, db => db.Add(new HealthMeasurement { ClientId = w.Client, MeasuredOn = Today, WeightKg = 143.7m, HeightCm = 175m }));
+        Edit(w.F, db => db.AddRange(
+            new HealthMeasurement { ClientId = w.Client, MeasuredOn = Today, WeightKg = 143.7m, HeightCm = 175m },
+            new HealthMeasurement { ClientId = w.Stranger, MeasuredOn = Today, WeightKg = 99.9m, HeightCm = 175m }));
         using var http = As(w.F, w.Trainer);
 
         var response = await http.GetAsync($"/Trainer/Client/{w.Client}");
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-        Assert.DoesNotContain("143.7", html);
-        Assert.DoesNotContain("g-c@test.local", html);
+        Assert.Contains("143.7", html);
+        Assert.DoesNotContain("99.9", html);   // another Client's data never appears
     }
 
     // Gherkin (BR-03): Client C is not assigned to Trainer T: access is denied.
