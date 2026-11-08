@@ -9,14 +9,30 @@ namespace HealthTrack.Tests.Web;
 public sealed class DashboardCardsTests
 {
     [TestMethod]
-    public void SampleDataFile_LoadsAllThreeSections()
+    public void SampleDataFile_LoadsTheClientAndTrainerSections()
     {
         var sample = DashboardSample.Load(SourceScanTests.Root);
 
         Assert.IsNotEmpty(sample.Client.Appointments);
         Assert.IsNotEmpty(sample.Trainer.Clients);
-        Assert.AreEqual(sample.Admin.LogsThisWeek, sample.Admin.WorkoutLogs + sample.Admin.MealLogs + sample.Admin.MeasurementLogs,
-            "The per-type log counts should add up to the weekly total.");
+    }
+
+    // The Administrator dashboard is live now: the sample file must not carry an admin section any more.
+    [TestMethod]
+    public void SampleDataFile_HasNoAdminSection()
+    {
+        var json = File.ReadAllText(Path.Combine(SourceScanTests.Root, "Data", "dashboard-sample.json"));
+
+        Assert.DoesNotContain("\"admin\"", json);
+        Assert.IsNull(typeof(DashboardSample).GetProperty("Admin"));
+    }
+
+    [TestMethod]
+    public void ActivityLabels_MapKnownActions_AndFallBackToTheRawName()
+    {
+        Assert.AreEqual("Trainer viewed a client", HealthTrack.ViewModels.ActivityLabels.For("TrainerViewedClient"));
+        Assert.AreEqual("Signed in", HealthTrack.ViewModels.ActivityLabels.For("Login"));
+        Assert.AreEqual("SomethingNew", HealthTrack.ViewModels.ActivityLabels.For("SomethingNew"));
     }
 
     [TestMethod]
