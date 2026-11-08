@@ -164,6 +164,7 @@ Then start the app to re-migrate and re-seed. This is also required after changi
 | `/Dashboard/Trainer`  | Trainer                                                    |
 | `/Dashboard/Admin`    | Administrator                                              |
 | `/Manage`             | Any signed-in user (change password)                       |
+| `/Admin/Users`        | Administrator (search, deactivate/reactivate, assign trainers) |
 | `/Admin/Users/Create` | Administrator (create Trainer or Administrator)            |
 | `/Home/Privacy`       | Anyone                                                     |
 | `/Error/AccessDenied` | Anyone (the 403 page)                                      |
