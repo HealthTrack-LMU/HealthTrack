@@ -60,8 +60,9 @@ public sealed class TrainerClientWebTests
 
     private static string Enc(HealthTrackFactory f, string text) => f.Services.GetRequiredService<IEncryptionService>().Encrypt(text)!;
 
-    private static int ViewRows(HealthTrackFactory f) => Read(f, db => db.AuditLogs.Count(a => a.Action == ViewedAction));
-    private static int FeedbackRows(HealthTrackFactory f) => Read(f, db => db.Feedbacks.Count());
+    // Counted for this test's own Trainer and Client only: the demo seed holds rows of its own.
+    private static int ViewRows(World w) => Read(w.F, db => db.AuditLogs.Count(a => a.Action == ViewedAction && a.UserId == w.Trainer));
+    private static int FeedbackRows(World w) => Read(w.F, db => db.Feedbacks.Count(f => f.TrainerId == w.Trainer || f.ClientId == w.Client || f.ClientId == w.Stranger));
 
     // Forbid goes through the cookie scheme: 302 to /Error/AccessDenied, which renders the 403 page.
     private static async Task<bool> IsDeniedAsync(HealthTrackFactory f, HttpResponseMessage first)
@@ -104,8 +105,8 @@ public sealed class TrainerClientWebTests
             Assert.IsTrue(await IsDeniedAsync(w.F, post), $"Feedback POST for {id} was not denied.");
         }
 
-        Assert.AreEqual(0, ViewRows(w.F));
-        Assert.AreEqual(0, FeedbackRows(w.F));
+        Assert.AreEqual(0, ViewRows(w));
+        Assert.AreEqual(0, FeedbackRows(w));
         Assert.AreEqual(0, Read(w.F, db => db.Notifications.Count(n => n.UserId == w.Stranger)));
     }
 
@@ -124,8 +125,8 @@ public sealed class TrainerClientWebTests
         }
 
         Assert.IsTrue(await IsDeniedAsync(w.F, await PostFeedback(http, w.Client, "hello")), $"{role} on the feedback POST");
-        Assert.AreEqual(0, FeedbackRows(w.F));
-        Assert.AreEqual(0, ViewRows(w.F));
+        Assert.AreEqual(0, FeedbackRows(w));
+        Assert.AreEqual(0, ViewRows(w));
     }
 
     [TestMethod]
@@ -165,10 +166,10 @@ public sealed class TrainerClientWebTests
         Assert.Contains("/WorkoutPlans/Create?clientId=" + w.Client, html);
         Assert.Contains("/DietPlans/Create?clientId=" + w.Client, html);
         Assert.IsFalse(Regex.IsMatch(html, @"/(Edit|Delete)\b|>\s*(Edit|Delete)\s*<", RegexOptions.IgnoreCase), "The page must be read-only.");
-        Assert.AreEqual(1, ViewRows(w.F));
+        Assert.AreEqual(1, ViewRows(w));
 
         await PageAsync(http, $"/Trainer/Client/{w.Client}");
-        Assert.AreEqual(2, ViewRows(w.F), "Each page load is one row.");
+        Assert.AreEqual(2, ViewRows(w), "Each page load is one row.");
     }
 
     [TestMethod]
@@ -189,7 +190,7 @@ public sealed class TrainerClientWebTests
         Assert.DoesNotContain("W11", first);
         Assert.Contains("W11", second);
         Assert.Contains("workoutPage=2", first);
-        Assert.AreEqual(1, ViewRows(w.F));
+        Assert.AreEqual(1, ViewRows(w));
     }
 
     [TestMethod]
@@ -308,14 +309,14 @@ public sealed class TrainerClientWebTests
 
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
         Assert.AreEqual($"/Trainer/Client/{w.Client}#feedback", response.Headers.Location!.OriginalString);
-        var row = Read(w.F, db => db.Feedbacks.Single());
+        var row = Read(w.F, db => db.Feedbacks.Single(f => f.ClientId == w.Client && f.TrainerId == w.Trainer));
         Assert.DoesNotContain("ZZ-E2E-FEEDBACK", row.MessageEnc);
         Assert.AreEqual(message, w.F.Services.GetRequiredService<IEncryptionService>().Decrypt(row.MessageEnc));
         var alert = Read(w.F, db => db.Notifications.Single(n => n.UserId == w.Client));
         Assert.AreEqual(NotificationType.Alert, alert.Type);
         Assert.IsFalse(alert.IsRead);
         Assert.DoesNotContain("ZZ-E2E-FEEDBACK", alert.Message);
-        Assert.AreEqual(1, Read(w.F, db => db.AuditLogs.Count(a => a.Action == "TrainerSentFeedback")));
+        Assert.AreEqual(1, Read(w.F, db => db.AuditLogs.Count(a => a.Action == "TrainerSentFeedback" && a.UserId == w.Trainer)));
 
         var page = await PageAsync(trainer, response.Headers.Location.OriginalString.Replace("#feedback", ""));
         Assert.Contains("Feedback sent", page);
@@ -339,7 +340,7 @@ public sealed class TrainerClientWebTests
 
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
         Assert.AreEqual($"/Trainer/Client/{w.Client}#feedback", response.Headers.Location!.OriginalString);
-        Assert.AreEqual(0, FeedbackRows(w.F));
+        Assert.AreEqual(0, FeedbackRows(w));
         Assert.AreEqual(0, Read(w.F, db => db.Notifications.Count(n => n.UserId == w.Client)));
         var page = await PageAsync(http, $"/Trainer/Client/{w.Client}");
         Assert.Contains("Please write a message.", page);
@@ -356,13 +357,39 @@ public sealed class TrainerClientWebTests
         var page = await PageAsync(http, $"/Trainer/Client/{w.Client}");
 
         Assert.AreEqual(HttpStatusCode.Redirect, rejected.StatusCode);
-        Assert.AreEqual(0, FeedbackRows(w.F));
+        Assert.AreEqual(0, FeedbackRows(w));
         Assert.Contains("at most 1000 characters", page);
         Assert.Contains(tooLong, page);   // the entered text is kept in the box
 
         var accepted = await PostFeedback(http, w.Client, new string('y', 1000));
         Assert.AreEqual(HttpStatusCode.Redirect, accepted.StatusCode);
-        Assert.AreEqual(1, FeedbackRows(w.F));
+        Assert.AreEqual(1, FeedbackRows(w));
+    }
+
+    // The service is the single validation authority: it trims first, so 1000 characters plus surrounding spaces is accepted.
+    [TestMethod]
+    public async Task Feedback_1000CharactersPlusSurroundingSpaces_IsAccepted_ThroughTheRealPost()
+    {
+        using var w = await WorldAsync();
+        using var http = As(w.F, w.Trainer);
+        var message = "   " + new string('z', 1000) + "   \r\n";
+
+        var response = await PostFeedback(http, w.Client, message);
+
+        Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
+        var row = Read(w.F, db => db.Feedbacks.Single(f => f.ClientId == w.Client && f.TrainerId == w.Trainer));
+        Assert.AreEqual(new string('z', 1000), w.F.Services.GetRequiredService<IEncryptionService>().Decrypt(row.MessageEnc));
+        var page = await PageAsync(http, $"/Trainer/Client/{w.Client}");
+        Assert.DoesNotContain("id=\"feedback-error\"", page);
+    }
+
+    [TestMethod]
+    public void SendFeedbackViewModel_HasNoLengthAttribute_BecauseTheServiceDecides()
+    {
+        var message = typeof(HealthTrack.ViewModels.SendFeedbackViewModel).GetProperty(nameof(HealthTrack.ViewModels.SendFeedbackViewModel.Message))!;
+
+        Assert.IsNull(System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.ComponentModel.DataAnnotations.StringLengthAttribute>(message));
+        Assert.IsNotNull(System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.ComponentModel.DataAnnotations.RequiredAttribute>(message));
     }
 
     [TestMethod]
@@ -374,7 +401,7 @@ public sealed class TrainerClientWebTests
         var response = await PostFeedback(http, w.Client, "hello", withToken: false);
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.AreEqual(0, FeedbackRows(w.F));
+        Assert.AreEqual(0, FeedbackRows(w));
     }
 
     [TestMethod]
@@ -387,7 +414,7 @@ public sealed class TrainerClientWebTests
             [new("Message", "hello"), new("ClientId", w.Stranger), new("TrainerId", w.Stranger)]);
 
         Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
-        var row = Read(w.F, db => db.Feedbacks.Single());
+        var row = Read(w.F, db => db.Feedbacks.Single(f => f.ClientId == w.Client && f.TrainerId == w.Trainer));
         Assert.AreEqual(w.Client, row.ClientId);
         Assert.AreEqual(w.Trainer, row.TrainerId);
     }
