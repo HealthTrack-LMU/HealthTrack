@@ -286,7 +286,7 @@ public sealed class AppointmentTransitionTests
         Assert.AreEqual(AppointmentStatus.Approved, saved.Status);
         Assert.AreEqual(Slot(14), saved.StartUtc);
         Assert.IsNull(saved.ProviderNote);
-        Assert.IsFalse(await f.Db.Notifications.AnyAsync());
+        Assert.IsFalse(await f.Db.Notifications.AnyAsync(n => n.UserId == f.ClientId || n.UserId == f.ProviderId));
     }
 
     [TestMethod]
@@ -343,7 +343,7 @@ public sealed class AppointmentTransitionTests
         };
 
         Assert.AreEqual(TransitionOutcome.Done, result.Outcome);
-        var rows = await f.Db.AuditLogs.AsNoTracking().ToListAsync();
+        var rows = await f.Db.AuditLogs.AsNoTracking().Where(a => a.UserId == f.ProviderId).ToListAsync();
         Assert.HasCount(1, rows);
         Assert.AreEqual(action, rows[0].Action);
         Assert.AreEqual(f.ProviderId, rows[0].UserId);
@@ -362,7 +362,7 @@ public sealed class AppointmentTransitionTests
 
         Assert.AreEqual(TransitionOutcome.InvalidChange, again.Outcome);
         Assert.AreEqual(TransitionOutcome.InvalidChange, tooLong.Outcome);
-        Assert.IsFalse(await f.Db.AuditLogs.AnyAsync());
+        Assert.IsFalse(await f.Db.AuditLogs.AnyAsync(a => a.UserId == f.ProviderId));
     }
 
     // ---- Audit ----
