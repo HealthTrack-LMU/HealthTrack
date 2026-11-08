@@ -24,11 +24,14 @@ public class WorkoutLogsController(LogService logs) : Controller
         return View(paged.Items);
     }
 
+    // The optional workoutPlanItemId comes from a dashboard quick-log link; LogService prefills only for an offered item.
     [HttpGet]
-    public async Task<IActionResult> Create()
+    public async Task<IActionResult> Create(int? workoutPlanItemId)
     {
-        ViewData["PlanItems"] = await logs.GetWorkoutPlanItemsAsync();
-        return View("Form", new WorkoutLogViewModel());
+        ModelState.Clear();   // a bad query value must not show up in the form or as an error
+        var offered = await logs.GetWorkoutPlanItemsAsync();
+        ViewData["PlanItems"] = offered;
+        return View("Form", await logs.PrefillWorkoutAsync(workoutPlanItemId, offered));
     }
 
     // Invalid form (for example duration 0) shows errors and saves nothing.
