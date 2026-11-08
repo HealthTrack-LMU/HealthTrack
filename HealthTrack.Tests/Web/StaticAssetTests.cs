@@ -42,6 +42,7 @@ public sealed partial class StaticAssetTests
         {
             Path.Combine(Root, "Views", "Progress", "Index.cshtml"),
             Path.Combine(Root, "Views", "Dashboard", "Client.cshtml"),
+            Path.Combine(Root, "Views", "Trainer", "Client.cshtml"),
             Path.Combine(Root, "Views", "Shared", "_Layout.cshtml")
         };
         views.AddRange(Directory.GetFiles(Path.Combine(Root, "Views", "Reports"), "*.cshtml"));
