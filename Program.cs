@@ -107,6 +107,7 @@ builder.Services.AddScoped<LogService>();
 builder.Services.AddScoped<ProgressService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<AdminUserService>();
+builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<DashboardService>();
 
 // Dashboard sample data, read once on first use (UI-only phase).
