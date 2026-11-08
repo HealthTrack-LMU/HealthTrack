@@ -1,0 +1,33 @@
+@model AppointmentRow
+@* Popup to move one appointment to a new date and time, with an optional note. Used for Pending rows and agenda cards. *@
+<dialog id="update-dialog-@Model.Id" class="app-dialog">
+    <form asp-action="Update" method="post" novalidate>
+        <input type="hidden" name="id" value="@Model.Id" />
+        <div class="app-dialog-head">
+            <h3>Update appointment</h3>
+            <button type="button" class="app-dialog-close" data-dialog-close aria-label="Close">✕</button>
+        </div>
+        <div class="app-dialog-body">
+            <div class="app-dialog-grid">
+                <div>
+                    <label class="form-label" for="up-date-@Model.Id">Date</label>
+                    <input id="up-date-@Model.Id" name="date" type="date" class="form-control"
+                           value="@Model.StartLocal.ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                </div>
+                <div>
+                    <label class="form-label" for="up-time-@Model.Id">Time</label>
+                    <input id="up-time-@Model.Id" name="time" type="time" class="form-control"
+                           value="@Model.StartLocal.ToString("HH:mm")" />
+                </div>
+                <div class="full">
+                    <label class="form-label" for="up-note-@Model.Id">Note for the client (optional)</label>
+                    <textarea id="up-note-@Model.Id" name="note" class="form-control" rows="3" maxlength="500">@Model.ProviderNote</textarea>
+                </div>
+            </div>
+        </div>
+        <div class="app-dialog-foot">
+            <button type="button" class="btn btn-ghost" data-dialog-close>Cancel</button>
+            <button type="submit" class="btn btn-primary">Save changes</button>
+        </div>
+    </form>
+</dialog>
