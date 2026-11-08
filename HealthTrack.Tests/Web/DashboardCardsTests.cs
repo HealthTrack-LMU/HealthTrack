@@ -5,28 +5,28 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace HealthTrack.Tests.Web;
 
-/// <summary>Each SRS 3.2 / 3.3 card is on its dashboard; only the Trainer dashboard still reads the sample-data file.</summary>
+/// <summary>Each SRS 3.2 / 3.3 card is on its dashboard. All three dashboards are live; no sample data is left in the app.</summary>
 [TestClass]
 public sealed class DashboardCardsTests
 {
+    // The sample class, its JSON file, its registration and every reference to it are gone.
     [TestMethod]
-    public void SampleDataFile_LoadsTheTrainerSection()
+    public void NoSampleDataIsLeftInTheApp()
     {
-        var sample = DashboardSample.Load(SourceScanTests.Root);
+        Assert.IsNull(typeof(Program).Assembly.GetTypes().FirstOrDefault(t => t.Name == "DashboardSample"));
+        Assert.IsFalse(File.Exists(Path.Combine(SourceScanTests.Root, "Data", "dashboard-sample.json")));
 
-        Assert.IsNotEmpty(sample.Trainer.Clients);
-    }
+        var sources = Directory.EnumerateFiles(SourceScanTests.Root, "*.*", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(SourceScanTests.Root, f).Replace('\\', '/'))
+            .Where(f => !f.StartsWith("bin/") && !f.StartsWith("obj/") && !f.StartsWith("HealthTrack.Tests/") && !f.StartsWith("docs/")
+                        && !f.StartsWith("wwwroot/lib/") && !f.StartsWith(".git/") && !f.StartsWith(".claude/")
+                        && (f.EndsWith(".cs") || f.EndsWith(".cshtml") || f.EndsWith(".csproj") || f.EndsWith(".json")));
+        var offenders = sources
+            .Where(f => File.ReadAllText(Path.Combine(SourceScanTests.Root, f)).Contains("DashboardSample")
+                        || File.ReadAllText(Path.Combine(SourceScanTests.Root, f)).Contains("dashboard-sample"))
+            .ToList();
 
-    // The Administrator and Client dashboards are live now: the sample file must carry neither section any more.
-    [TestMethod]
-    public void SampleDataFile_HasNoAdminOrClientSection()
-    {
-        var json = File.ReadAllText(Path.Combine(SourceScanTests.Root, "Data", "dashboard-sample.json"));
-
-        Assert.DoesNotContain("\"admin\"", json);
-        Assert.DoesNotContain("\"client\"", json);
-        Assert.IsNull(typeof(DashboardSample).GetProperty("Admin"));
-        Assert.IsNull(typeof(DashboardSample).GetProperty("Client"));
+        Assert.IsEmpty(offenders, "Sample data is still referenced in: " + string.Join(", ", offenders));
     }
 
     [TestMethod]
@@ -77,14 +77,29 @@ public sealed class DashboardCardsTests
     public async Task Trainer_ShowsRequiredCards()
     {
         using var factory = new HealthTrackFactory();
+        var trainer = await factory.CreateUserAsync("cards-t2@test.local", "Trainer@12345", AppRoles.Trainer);
+        var assigned = await factory.CreateUserAsync("cards-c2@test.local", "Client@12345", AppRoles.Client);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Users.Single(u => u.Id == assigned).TrainerId = trainer;
+            db.Appointments.Add(new Appointment
+            {
+                ClientId = assigned, ProviderId = trainer, ReasonEnc = "enc", Status = AppointmentStatus.Pending,
+                StartUtc = DateTime.UtcNow.AddDays(2), EndUtc = DateTime.UtcNow.AddDays(2).AddHours(1)
+            });
+            await db.SaveChangesAsync();
+        }
+
         using var client = factory.CreateTestClient(AppRoles.Trainer);
+        client.DefaultRequestHeaders.Add(TestAuthHandler.UserIdHeader, trainer);
 
         var response = await client.GetAsync("/Dashboard/Trainer");
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
         foreach (var label in new[] { "Assigned clients", "Weight / BMI", "Adherence", "Last log", "New workout plan for", "New diet plan for",
-                                      "Pending appointment requests" })
+                                      "Pending appointment requests", "Needs attention", "Adherence breakdown", "Shortcuts" })
         {
             StringAssert.Contains(html, label);
         }
