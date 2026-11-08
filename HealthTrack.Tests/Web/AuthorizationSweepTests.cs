@@ -22,6 +22,7 @@ public sealed class AuthorizationSweepTests
     [DataRow("/Dashboard/Admin", Login, Denied, Denied, Ok)]
     [DataRow("/Manage", Login, Ok, Ok, Ok)]
     [DataRow("/Admin/Users/Create", Login, Denied, Denied, Ok)]
+    [DataRow("/Admin/Users", Login, Denied, Denied, Ok)]
     [DataRow("/__test/protected", Login, Ok, Ok, Ok)]
     [DataRow("/__test/admin-only", Login, Denied, Denied, Ok)]
     public async Task RoleMatrix_EveryExistingEndpoint(string path, string anonymous, string client, string trainer, string admin)
