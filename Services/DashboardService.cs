@@ -45,6 +45,43 @@ public sealed class DashboardService(
     }
 
     /// <summary>
+    /// The Trainer dashboard (REQ-FUNC-3.1, 3.5, 3.6). The Trainer is always the signed-in principal (BR-03); null for anyone
+    /// else. Deactivated Clients stay in the table but are left out of the active count, the average, the breakdown and the
+    /// attention list (BR-09). "No plan" has no percentage, so it is never "at risk" and never in the average.
+    /// </summary>
+    public async Task<TrainerDashboardViewModel?> GetTrainerAsync()
+    {
+        if (!scope.IsTrainer || scope.UserId is not { } trainerId)
+        {
+            return null;
+        }
+
+        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        var summaries = await progress.GetAssignedClientSummariesAsync(trainerId, today);
+        var pending = await appointments.GetPendingRequestsAsync(trainerId, time.GetUtcNow().UtcDateTime);
+
+        var rows = summaries.Select(s =>
+        {
+            var percentage = s.IsActive ? s.Adherence?.Percentage : null;
+            var display = !s.IsActive ? "—" : s.Adherence?.Display ?? "No plan";
+            return new AssignedClient(s.Id, s.Name, s.IsActive, s.PlanTitle, s.WeightKg, s.Bmi, s.BmiCategory, s.LastActivity,
+                percentage, display, AdherenceLevels.For(percentage));
+        }).ToList();
+
+        var active = rows.Where(r => r.IsActive).ToList();
+        var measured = active.Where(r => r.Adherence is not null).Select(r => r.Adherence!.Value).ToList();
+        int? average = measured.Count == 0 ? null : (int)Math.Round(measured.Average(), MidpointRounding.AwayFromZero);
+        var breakdown = new AdherenceBreakdown(
+            active.Count(r => r.Level == AdherenceLevel.OnTrack), active.Count(r => r.Level == AdherenceLevel.NeedsNudge),
+            active.Count(r => r.Level == AdherenceLevel.AtRisk), active.Count(r => r.Level == AdherenceLevel.NoPlan));
+        var attention = active.Where(r => r.Adherence < AdherenceLevels.AttentionBelow)
+            .OrderBy(r => r.Adherence).ThenBy(r => r.Name).ToList();
+
+        return new TrainerDashboardViewModel(
+            today, rows, active.Count, rows.Count - active.Count, average, breakdown, attention, pending.Total, pending.Items);
+    }
+
+    /// <summary>
     /// The Client dashboard (REQ-FUNC-2.1 to 2.5). The Client is always the signed-in principal, never a request value
     /// (BR-02); null for anyone who is not a Client. Each service runs its few narrow queries one after another on the
     /// request's DbContext, and today comes from the clock's local date.
