@@ -175,8 +175,9 @@ Then start the app to re-migrate and re-seed. This is also required after changi
 | `/WorkoutLogs`        | Client (own workout logs)                                  |
 | `/MealLogs`           | Client (own meal logs)                                     |
 | `/Measurements`       | Client (own health measurements)                           |
+| `/Appointments`       | Client (request, Upcoming and Past) or Trainer (requests and agenda) |
 
-The plan and log pages above belong to Component 5. The other feature pages (appointments, progress, reports, notifications) belong to their own components; all routes are listed in the SRS, Section 4.1 "User Interfaces" (primary views table).
+The plan and log pages above belong to Component 5 and `/Appointments` to Component 6. The other feature pages (progress, reports, notifications) belong to their own components; all routes are listed in the SRS, Section 4.1 "User Interfaces" (primary views table).
 
 ### Common problems
 
@@ -240,6 +241,19 @@ Details and the per-feature checklist are in [docs/security-checklist.md](docs/s
 - Editing a plan updates its items in place, so logs linked to an exercise or meal keep their link. Removing a row keeps its logs with the link cleared.
 - A workout exercise needs reps or a duration. Notes, blood pressure and heart rate are encrypted by `LogService`.
 - Verification notes and test mapping: [docs/workout-diet-verification.md](docs/workout-diet-verification.md).
+
+## Appointments
+
+- The rules and queries live in `AppointmentService`; `AppointmentsController` only binds, calls the service and chooses the response. The page is `/Appointments`.
+- A Client requests an appointment (30, 45 or 60 minutes, a reason) and sees Upcoming and Past; a Trainer approves, rejects, cancels, moves or completes appointments where they are the provider. Administrators have no access.
+- Status lifecycle: Pending to Approved, Rejected or Cancelled; Approved to Completed or Cancelled.
+- A provider never has two overlapping Approved appointments; back-to-back is allowed. The check and the save run in one Serializable transaction.
+- A Client can cancel only their own appointment, at least 2 hours before it starts.
+- D1: a request that overlaps an Approved appointment of the same provider is refused when it is made.
+- D2: an appointment can be marked Completed only after it has started.
+- D3: an Approved appointment that has ended stays on the provider's agenda until it is marked Completed.
+- The provider's optional note is shown to the Client on the Appointments page only, not in notifications.
+- D1 to D3 are team decisions; the SRS does not state them. Verification notes, test mapping and the manual checklist: [docs/appointment-verification.md](docs/appointment-verification.md).
 
 ## Project structure
 
