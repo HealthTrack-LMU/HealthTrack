@@ -111,8 +111,6 @@ builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<TrainerClientService>();
 builder.Services.AddScoped<DashboardService>();
 
-// Dashboard sample data, read once on first use (UI-only phase).
-
 var app = builder.Build();
 
 // Validate the encryption key now so a bad key stops the app before migrations run (ValidateOnStart also covers host start).
