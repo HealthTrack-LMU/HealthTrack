@@ -126,8 +126,10 @@ The first start creates the `HealthTrack` database in LocalDB, applies the migra
 
 ```
 Database migrations applied.
-Seeding finished: 3 role(s) and 3 user(s) created, 3 role(s) and 3 user(s) present.
+Seeding finished: 3 role(s) and 9 user(s) created, 3 role(s) and 9 user(s) present.
 ```
+
+(The nine users are the three original accounts and the six extra demo accounts under [Seed accounts](#seed-accounts). A second start creates nothing: the seed is idempotent.)
 
 If you see `Database migration or seeding failed` instead, start LocalDB and check the connection string:
 
@@ -135,7 +137,7 @@ If you see `Database migration or seeding failed` instead, start LocalDB and che
 sqllocaldb start MSSQLLocalDB
 ```
 
-Optional check that the seed ran (needs `sqlcmd` installed); it should list the three seed emails from [Seed accounts](#seed-accounts):
+Optional check that the seed ran (needs `sqlcmd` installed); it should list the nine seed emails from [Seed accounts](#seed-accounts):
 
 ```bash
 sqlcmd -S "(localdb)\MSSQLLocalDB" -d HealthTrack -Q "SELECT Email FROM AspNetUsers"
@@ -177,8 +179,14 @@ Then start the app to re-migrate and re-seed. This is also required after changi
 | `/MealLogs`           | Client (own meal logs)                                     |
 | `/Measurements`       | Client (own health measurements)                           |
 | `/Appointments`       | Client (request, Upcoming and Past) or Trainer (requests and agenda) |
+| `/Notifications`      | Any signed-in user (own reminders and alerts)              |
+| `/Progress`           | Client (BMI, weight trend, calories charts)                |
+| `/Reports`            | Trainer (client performance) or Administrator (engagement, aggregate) |
+| `/Trainer/Client/{id}` | Trainer, for an assigned Client only (read-only logs, charts, feedback form); any other id is a 403 |
+| `/Trainer/Client/{id}/Feedback` | Trainer (POST only: sends feedback to an assigned Client)   |
+| `/Trainer/Client/{id}/WeightData`, `/WeeklyCaloriesData`, `/DailyCaloriesData` | Trainer, assigned Client only (JSON chart feeds) |
 
-The plan and log pages above belong to Component 5 and `/Appointments` to Component 6. The other feature pages (progress, reports, notifications) belong to their own components; all routes are listed in the SRS, Section 4.1 "User Interfaces" (primary views table).
+The plan and log pages above belong to Component 5 and `/Appointments` to Component 6. All routes are listed in the SRS, Section 4.1 "User Interfaces" (primary views table). A walkthrough of the three dashboards (what to click, what to expect) is in [docs/dashboards-verification.md](docs/dashboards-verification.md).
 
 ### Common problems
 
@@ -201,7 +209,20 @@ The application seeds these accounts on startup for the Viva demonstration:
 
 > **Demo credentials only.** These passwords are public in this repository. Never use them, or accounts like them, anywhere other than a local demonstration database, and do not keep them in any real deployment.
 
-The demo Client is assigned to the demo Trainer and has a sample workout plan, diet plan and some logged history.
+The demo Client is assigned to the demo Trainer and has a workout plan, diet plan and 90 days of logged history, including today's first two meals.
+
+Extra demo accounts show every dashboard state. They use the same password as the other accounts of their role (the table above):
+
+| Email                          | Role    | What it demonstrates                                                            |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------- |
+| `dana.client@healthtrack.local` | Client  | Assigned to Tara; near 100 percent adherence over the last 7 days               |
+| `eli.client@healthtrack.local`  | Client  | Assigned to Tara; low adherence, so it appears under "Needs attention"          |
+| `uma.client@healthtrack.local`  | Client  | Active but unassigned: shows in the Administrator's "Clients without a trainer"  |
+| `gus.client@healthtrack.local`  | Client  | Deactivated and assigned to Tara; history is kept (BR-09)                        |
+| `sam.trainer@healthtrack.local` | Trainer | A second Trainer, to show Trainers see only their own Clients (BR-03)            |
+| `nia.client@healthtrack.local`  | Client  | Assigned to Sam, not to Tara                                                     |
+
+The extras also add appointments in every status (Pending, Approved, Rejected, Cancelled, Completed), three feedback messages from Tara to Chris with unread alerts, and a few audit rows. Dates are relative to the day of the first run; reset the database (see [Reset the database](#reset-the-database)) to refresh them.
 
 ## Security
 
@@ -212,7 +233,8 @@ Details and the per-feature checklist are in [docs/security-checklist.md](docs/s
 - Notes, blood pressure, heart rate, appointment reasons and trainer feedback are encrypted at rest with AES-256-GCM through `EncryptionService`; the key comes from configuration (user-secrets), never source code.
 - Anti-forgery validation is applied globally to unsafe requests, and forms bind to ViewModels, never entities.
 - Role checks (`[Authorize(Roles = ...)]`), ownership checks through `IAccessScopeService`, and aggregate-only access for Administrators.
-- A Trainer's access to client data is recorded in an audit log through `IAuditService.Record`. The service exists and is tested; the real Trainer-view calls apply as the feature services are built.
+- A Trainer's view of a client's data is recorded in the audit log: every load of the client detail page writes one `TrainerViewedClient` row (Trainer, Client id, UTC time) through `IAuditService.Record` before any data is read, and the page is not shown if that write fails. Sending feedback writes `TrainerSentFeedback` (the client id, never the message).
+- Audit limits (not changed on purpose): the Trainer chart JSON feeds (`WeightData`, `WeeklyCaloriesData`, `DailyCaloriesData`) are scope-guarded but not audited. A request for page 2 or later of a list is audited only when no view by that Trainer of that Client exists in the previous 30 minutes. The dashboard's per-client summary (latest weight, BMI, last log, adherence) and the Trainer reports are not audited.
 - Registration records privacy consent (`PrivacyConsentAt`); there is a privacy notice at `/Home/Privacy` and a medical notice in the page footer.
 - Pages are served `no-store`, so Back after logout cannot show health data.
 - Secrets are kept in user-secrets, not in committed files.
@@ -256,12 +278,26 @@ Details and the per-feature checklist are in [docs/security-checklist.md](docs/s
 - The provider's optional note is shown to the Client on the Appointments page only, not in notifications.
 - D1 to D3 are team decisions; the SRS does not state them. Verification notes, test mapping and the manual checklist: [docs/appointment-verification.md](docs/appointment-verification.md).
 
+## Dashboards and administration
+
+All three dashboards are live (no sample data). Controllers only call services; the services hold the queries and rules.
+
+| Page | Service (and what it does) | What it shows |
+| ---- | -------------------------- | ------------- |
+| `/Dashboard/Admin` | `DashboardService.GetAdminAsync` composes `ReportService.GetAdminOverviewAsync` (grouped counts), `IAuditService.GetLatestAsync` (latest 50 audit rows) and `AdminUserService.GetUnassignedClientsAsync` | Active users by role and a Deactivated figure, users active in 7 days, appointments by status, this week's logs per day and per type, Clients without a trainer, recent activity. Counts and account details only (BR-08) |
+| `/Admin/Users` | `AdminUserService` (list with search, role and status filters, 10 per page; deactivate and reactivate; assign, reassign, unassign in one transaction with alerts and an audit row) | Everything the Administrator needs to manage accounts; never an individual log |
+| `/Dashboard/Client` | `DashboardService.GetClientAsync` composes `ProgressService.GetDashboardTilesAsync`, `PlanService.GetTodaysPlanAsync`, `AppointmentService.GetNextAppointmentsAsync`, `NotificationService.GetRecentAsync` and `FeedbackService.GetLatestForClientAsync` | Weight, BMI, calories burned (7 days) and today, today's plan with quick-log links, next 5 appointments, notifications, latest trainer feedback, 30-day weight chart |
+| `/Dashboard/Trainer` | `DashboardService.GetTrainerAsync` composes `ProgressService.GetAssignedClientSummariesAsync` and `AppointmentService.GetPendingRequestsAsync` | Assigned Clients with weight, BMI, last log and 7-day adherence, pending requests with Approve and Reject, plan shortcuts, adherence breakdown, "Needs attention" |
+| `/Trainer/Client/{id}` | `TrainerClientService.GetDetailAsync` (audit first, then the data) and `FeedbackService.SendAsync` | Read-only logs (10 per page, one page parameter per list), charts, feedback form and history |
+
+Details, the requirement and business-rule ids, the covering tests and a manual browser checklist are in [docs/dashboards-verification.md](docs/dashboards-verification.md).
+
 ## Project structure
 
 | Folder               | Purpose                                                                            |
 | -------------------- | ---------------------------------------------------------------------------------- |
 | `Controllers/`       | Thin MVC controllers; each calls a service and returns a view                      |
-| `Services/`          | Business logic (plans, logs, appointments, progress, notifications, reports, audit, encryption) |
+| `Services/`          | Business logic (plans, logs, appointments, progress, notifications, reports, audit, encryption, dashboards, admin users, feedback, Trainer client detail) |
 | `Data/`              | `ApplicationDbContext`, EF Core configuration and the seeder                       |
 | `Migrations/`        | EF Core migrations (generated)                                                     |
 | `Models/`            | Entity classes mapped to the database                                              |
@@ -269,7 +305,7 @@ Details and the per-feature checklist are in [docs/security-checklist.md](docs/s
 | `Views/`             | Razor views and shared layout                                                      |
 | `wwwroot/`           | Static files and client-side libraries                                             |
 | `HealthTrack.Tests/` | MSTest unit and integration tests                                                  |
-| `docs/`              | Security checklist and the encryption verification SQL script                      |
+| `docs/`              | Security checklist, verification notes per component, dashboards verification and the encryption verification SQL script |
 | `scripts/`           | Development secrets setup script                                                   |
 
 ## Authorization conventions
@@ -300,6 +336,7 @@ The full list is in [docs/security-checklist.md](docs/security-checklist.md). In
 - The plan-link dropdown on the log forms offers today's plan items only.
 - A Client can have several active plans at the same time.
 - **Appointment System:** see the limitations list in [docs/appointment-verification.md](docs/appointment-verification.md).
+- **Dashboards:** the Trainer feedback history shows the latest 20 messages; the meal log has no macro or notes columns (the schema has none), so the Trainer's meal table shows type, description and calories; `LogService` and `PlanLinks` still use `DateTime.Today` while the dashboards use the injected `TimeProvider` (they agree in production); the audit limits are listed under [Security](#security). Full list: [docs/dashboards-verification.md](docs/dashboards-verification.md).
 
 ## Branching and pull requests
 
