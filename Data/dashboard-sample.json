@@ -56,31 +56,5 @@
       { "name": "Maya Rossi", "day": "24", "month": "Oct", "time": "Fri 14:30", "kind": "Plan review" },
       { "name": "Sam Turner", "day": "27", "month": "Oct", "time": "Mon 09:00", "kind": "Check-in" }
     ]
-  },
-  "admin": {
-    "clients": 5,
-    "trainers": 2,
-    "administrators": 1,
-    "activeUsers7Days": 6,
-    "appointmentsByStatus": [
-      { "status": "Pending", "count": 3 },
-      { "status": "Approved", "count": 4 },
-      { "status": "Rejected", "count": 1 },
-      { "status": "Cancelled", "count": 2 },
-      { "status": "Completed", "count": 9 }
-    ],
-    "dayLabels": [ "Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue" ],
-    "logsPerDay": [ 4, 7, 5, 9, 6, 12, 5 ],
-    "workoutLogs": 22,
-    "mealLogs": 18,
-    "measurementLogs": 8,
-    "unassignedClients": [ "Jordan Lee", "Nina Petrova" ],
-    "recentActivity": [
-      { "user": "client@healthtrack.local", "action": "Login", "when": "5 min ago" },
-      { "user": "trainer@healthtrack.local", "action": "TrainerViewedClient", "when": "12 min ago" },
-      { "user": "admin@healthtrack.local", "action": "AdminCreateUser", "when": "1 h ago" },
-      { "user": "maya@healthtrack.local", "action": "LoginFailed", "when": "2 h ago" },
-      { "user": "trainer@healthtrack.local", "action": "Logout", "when": "3 h ago" }
-    ]
   }
 }
