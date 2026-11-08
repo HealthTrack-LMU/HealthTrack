@@ -21,9 +21,29 @@ public sealed partial class StaticAssetTests
     }
 
     [TestMethod]
+    public void ClientDashboardScript_Exists_AndIsReferencedByTheView_AndNeverUsesInnerHtml()
+    {
+        var script = Path.Combine(Root, "wwwroot", "js", "client-dashboard.js");
+        var view = File.ReadAllText(Path.Combine(Root, "Views", "Dashboard", "Client.cshtml"));
+
+        Assert.IsTrue(File.Exists(script), "wwwroot/js/client-dashboard.js is missing.");
+        Assert.Contains("~/js/client-dashboard.js", view);
+        Assert.Contains("~/lib/chartjs/dist/chart.umd.js", view);
+        var text = File.ReadAllText(script);
+        Assert.DoesNotContain("innerHTML", text, "Use textContent only: chart data and messages must never be parsed as HTML.");
+        Assert.DoesNotContain("outerHTML", text);
+        Assert.DoesNotContain("insertAdjacentHTML", text);
+    }
+
+    [TestMethod]
     public void EveryLocalAssetReferencedByProgressReportsAndLayoutViews_ExistsOnDisk()
     {
-        var views = new List<string> { Path.Combine(Root, "Views", "Progress", "Index.cshtml"), Path.Combine(Root, "Views", "Shared", "_Layout.cshtml") };
+        var views = new List<string>
+        {
+            Path.Combine(Root, "Views", "Progress", "Index.cshtml"),
+            Path.Combine(Root, "Views", "Dashboard", "Client.cshtml"),
+            Path.Combine(Root, "Views", "Shared", "_Layout.cshtml")
+        };
         views.AddRange(Directory.GetFiles(Path.Combine(Root, "Views", "Reports"), "*.cshtml"));
 
         var missing = new List<string>();
