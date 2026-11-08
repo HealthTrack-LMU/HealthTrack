@@ -13,6 +13,9 @@ public sealed record RequestResult(Appointment? Appointment, string? Error)
     public bool Succeeded => Appointment is not null;
 }
 
+// The Trainer dashboard's pending queue: how many requests await a decision, and the soonest few.
+public sealed record PendingRequestList(int Total, IReadOnlyList<PendingRequest> Items);
+
 // What happened when someone acted on an appointment.
 public enum TransitionOutcome
 {
@@ -170,6 +173,25 @@ public class AppointmentService(
 
         appointment.Status = AppointmentStatus.Cancelled;
         return await CommitAsync(clientId, "AppointmentCancelled", appointment.Id, appointment.ProviderId, message, clearReminders: true);
+    }
+
+    // The Trainer dashboard's Pending requests (REQ-FUNC-3.6): this provider's Pending appointments that have not ended.
+    // The COUNT covers all of them (it matches the Appointments page queue); the list is the soonest few. The encrypted
+    // reason is never read here, and the requesting Client need not be assigned (same as the Appointments page).
+    public async Task<PendingRequestList> GetPendingRequestsAsync(string providerId, DateTime nowUtc, int count = 5)
+    {
+        var pending = context.Appointments.AsNoTracking()
+            .Where(a => a.ProviderId == providerId && a.Status == AppointmentStatus.Pending && a.EndUtc > nowUtc);
+
+        var total = await pending.CountAsync();
+        var rows = await pending
+            .OrderBy(a => a.StartUtc).ThenBy(a => a.Id)
+            .Take(Math.Clamp(count, 1, 50))
+            .Select(a => new { a.Id, ClientName = a.Client.FullName, a.StartUtc, a.EndUtc })
+            .ToListAsync();
+
+        return new PendingRequestList(total,
+            rows.Select(r => new PendingRequest(r.Id, r.ClientName, r.StartUtc, (int)(r.EndUtc - r.StartUtc).TotalMinutes)).ToList());
     }
 
     // The Client's next appointments for the dashboard (REQ-FUNC-2.4): Pending or Approved and not ended, soonest first.
