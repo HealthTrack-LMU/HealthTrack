@@ -24,11 +24,14 @@ public class MealLogsController(LogService logs) : Controller
         return View(paged.Items);
     }
 
+    // The optional dietPlanItemId comes from a dashboard quick-log link; LogService prefills only for an offered item.
     [HttpGet]
-    public async Task<IActionResult> Create()
+    public async Task<IActionResult> Create(int? dietPlanItemId)
     {
-        ViewData["PlanItems"] = await logs.GetMealPlanItemsAsync();
-        return View("Form", new MealLogViewModel());
+        ModelState.Clear();   // a bad query value must not show up in the form or as an error
+        var offered = await logs.GetMealPlanItemsAsync();
+        ViewData["PlanItems"] = offered;
+        return View("Form", await logs.PrefillMealAsync(dietPlanItemId, offered));
     }
 
     // Invalid form (for example 6000 calories) shows errors and saves nothing.
