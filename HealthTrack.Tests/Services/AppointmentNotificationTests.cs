@@ -64,7 +64,7 @@ public sealed class AppointmentNotificationTests
 
         // Makes saving any notification fail (Id is never negative), to prove the change is undone with it.
         public Task BlockNotificationsAsync() =>
-            Db.Database.ExecuteSqlRawAsync("ALTER TABLE [Notifications] ADD CONSTRAINT [CK_Test_NoNotes] CHECK ([Id] < 0)");
+            Db.Database.ExecuteSqlRawAsync("ALTER TABLE [Notifications] WITH NOCHECK ADD CONSTRAINT [CK_Test_NoNotes] CHECK ([Id] < 0)");
 
         // The saved status and start, read fresh from the database.
         public async Task<AppointmentStatus> StatusOfAsync(int id) =>
