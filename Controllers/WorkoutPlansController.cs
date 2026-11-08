@@ -29,6 +29,12 @@ public class WorkoutPlansController(PlanService plans) : Controller
     [HttpGet, Authorize(Roles = AppRoles.Trainer)]
     public async Task<IActionResult> Create(string? clientId = null)
     {
+        // BR-03: a shortcut for a client who is not an active, assigned client of this trainer is refused (same check as the POST).
+        if (!string.IsNullOrEmpty(clientId) && !await plans.CanPlanForAsync(clientId))
+        {
+            return Forbid();
+        }
+
         var vm = new WorkoutPlanViewModel
         {
             ClientId = clientId ?? string.Empty,
