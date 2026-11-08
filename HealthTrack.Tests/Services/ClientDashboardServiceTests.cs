@@ -22,7 +22,7 @@ public sealed class ClientDashboardServiceTests : AdminUserServiceTestBase
     private static readonly DateTimeOffset Now = new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Today = new(2026, 11, 4);   // a Wednesday
 
-    private static readonly EncryptionService Enc =
+    internal static readonly EncryptionService Enc =
         new(Options.Create(new EncryptionOptions { Key = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray()) }));
 
     private string _client = string.Empty;
@@ -57,7 +57,7 @@ public sealed class ClientDashboardServiceTests : AdminUserServiceTestBase
             new PlanService(db, scope, audit, notifications),
             new AppointmentService(db, Enc, notifications, audit),
             notifications,
-            new FeedbackService(db, Enc, feedbackLog ?? NullLogger<FeedbackService>.Instance));
+            new FeedbackService(db, Enc, feedbackLog ?? NullLogger<FeedbackService>.Instance, scope, notifications, audit, clock));
     }
 
     private async Task<ClientDashboardViewModel> LoadAsync(string? clientId = null)
