@@ -41,7 +41,7 @@ public sealed class AdminUserService(
     private const string CreateFailed = "We couldn't create the account. Please try again.";
     private const string SaveFailed = "The change could not be saved. Nothing was changed. Please try again.";
     private static readonly string[] Roles = [AppRoles.Client, AppRoles.Trainer, AppRoles.Administrator];
-    private static readonly string[] Statuses = ["Active", "Inactive"];
+    private static readonly string[] Statuses = ["Active", "Deactivated"];
 
     // The few facts the guards need about one account.
     private sealed record UserFacts(string Id, string FullName, bool IsActive, string Role, string? TrainerId);
@@ -53,9 +53,11 @@ public sealed class AdminUserService(
     {
         var s = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
         if (s is { Length: > MaxSearchLength }) s = s[..MaxSearchLength];
+        // "Inactive" was the old name of the "Deactivated" filter; it is still understood so old links keep working (BR-09 wording).
+        var statusText = string.Equals(status?.Trim(), "Inactive", StringComparison.OrdinalIgnoreCase) ? "Deactivated" : status?.Trim();
         return (s,
             Roles.FirstOrDefault(r => string.Equals(r, role?.Trim(), StringComparison.OrdinalIgnoreCase)),
-            Statuses.FirstOrDefault(x => string.Equals(x, status?.Trim(), StringComparison.OrdinalIgnoreCase)));
+            Statuses.FirstOrDefault(x => string.Equals(x, statusText, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>One filtered, ordered page of accounts: one COUNT, then OFFSET/FETCH of only the columns the table shows (REQ-NF-PERF-1.2).</summary>
