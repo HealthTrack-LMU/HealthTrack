@@ -172,6 +172,22 @@ public class AppointmentService(
         return await CommitAsync(clientId, "AppointmentCancelled", appointment.Id, appointment.ProviderId, message, clearReminders: true);
     }
 
+    // The Client's next appointments for the dashboard (REQ-FUNC-2.4): Pending or Approved and not ended, soonest first.
+    // Take runs in SQL and only provider name, times and status are read; the encrypted reason is never touched.
+    public async Task<IReadOnlyList<UpcomingAppointment>> GetNextAppointmentsAsync(string clientId, DateTime nowUtc, int count = 5)
+    {
+        var rows = await context.Appointments.AsNoTracking()
+            .Where(a => a.ClientId == clientId
+                && (a.Status == AppointmentStatus.Pending || a.Status == AppointmentStatus.Approved)
+                && a.EndUtc > nowUtc)
+            .OrderBy(a => a.StartUtc).ThenBy(a => a.Id)
+            .Take(Math.Clamp(count, 1, 50))
+            .Select(a => new { ProviderName = a.Provider.FullName, a.StartUtc, a.EndUtc, a.Status })
+            .ToListAsync();
+
+        return rows.Select(a => new UpcomingAppointment(a.StartUtc, a.EndUtc, a.ProviderName, a.Status)).ToList();
+    }
+
     // The Client's own appointments, split into Upcoming and Past (REQ-FUNC-6.6).
     // Upcoming = Pending or Approved and not finished yet, soonest first. Past = the rest, newest first.
     public async Task<ClientAppointmentLists> GetClientAppointmentsAsync(string clientId)
