@@ -18,6 +18,63 @@ public class PlanService(
     private const string SaveFailed = "The plan could not be saved. Please try again.";
     private const string ArchiveFailed = "The plan could not be archived. Please try again.";
 
+    // Today's plan for the dashboard (REQ-FUNC-2.3, Appendix C.3): workout items of ACTIVE plans covering today whose weekday is
+    // today, and every meal item of ACTIVE diet plans covering today (same rules as PlanLinks). An item is done/logged when a
+    // log of this client linked to it is dated today; the flag is a correlated EXISTS, so there is no query per item.
+    public async Task<TodaysPlan> GetTodaysPlanAsync(string clientId, DateOnly today)
+    {
+        var day = today.DayOfWeek;
+
+        var workoutTitle = await context.WorkoutPlans.AsNoTracking()
+            .Where(p => p.ClientId == clientId && p.IsActive && p.StartDate <= today && p.EndDate >= today)
+            .OrderByDescending(p => p.StartDate).ThenByDescending(p => p.Id)
+            .Select(p => p.Title).FirstOrDefaultAsync();
+
+        var workout = await context.WorkoutPlanItems.AsNoTracking()
+            .Where(i => i.WorkoutPlan.ClientId == clientId && i.WorkoutPlan.IsActive
+                && i.WorkoutPlan.StartDate <= today && i.WorkoutPlan.EndDate >= today && i.DayOfWeek == day)
+            .OrderBy(i => i.ExerciseName).ThenBy(i => i.Id)
+            .Select(i => new
+            {
+                i.Id, i.ExerciseName, i.Sets, i.Reps, i.DurationMinutes,
+                Done = context.WorkoutLogs.Any(l => l.ClientId == clientId && l.WorkoutPlanItemId == i.Id && l.LogDate == today)
+            })
+            .ToListAsync();
+
+        var dietTitle = await context.DietPlans.AsNoTracking()
+            .Where(p => p.ClientId == clientId && p.IsActive && p.StartDate <= today && p.EndDate >= today)
+            .OrderByDescending(p => p.StartDate).ThenByDescending(p => p.Id)
+            .Select(p => p.Title).FirstOrDefaultAsync();
+
+        var meals = await context.DietPlanItems.AsNoTracking()
+            .Where(i => i.DietPlan.ClientId == clientId && i.DietPlan.IsActive
+                && i.DietPlan.StartDate <= today && i.DietPlan.EndDate >= today)
+            .OrderBy(i => i.MealType).ThenBy(i => i.Id)
+            .Select(i => new
+            {
+                i.Id, i.MealType, i.Description, i.Calories,
+                Logged = context.MealLogs.Any(l => l.ClientId == clientId && l.DietPlanItemId == i.Id && l.LogDate == today)
+            })
+            .ToListAsync();
+
+        return new TodaysPlan(
+            workoutTitle, workoutTitle is not null,
+            workout.Select(w => new WorkoutItem(w.Id, w.ExerciseName, WorkoutDetail(w.Sets, w.Reps, w.DurationMinutes), w.Done)).ToList(),
+            dietTitle, dietTitle is not null,
+            meals.Select(m => new MealItem(m.Id, m.MealType, m.Description, m.Calories, m.Logged)).ToList());
+    }
+
+    // Short text such as "3 × 10 · 20 min" built from the plan item's optional sets, reps and duration.
+    private static string WorkoutDetail(int? sets, int? reps, int? minutes)
+    {
+        var parts = new List<string>();
+        if (sets is not null && reps is not null) parts.Add($"{sets} × {reps}");
+        else if (sets is not null) parts.Add($"{sets} sets");
+        else if (reps is not null) parts.Add($"{reps} reps");
+        if (minutes is not null) parts.Add($"{minutes} min");
+        return string.Join(" · ", parts);
+    }
+
     // ---- Reading ----
 
     // Plans this user may see: a client sees own plans, a trainer sees plans of assigned clients. Active first.
