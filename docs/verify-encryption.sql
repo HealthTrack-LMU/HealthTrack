@@ -1,8 +1,8 @@
 -- REQ-NF-SEC-3.3 manual check: run in SSMS against (localdb)\MSSQLLocalDB, database HealthTrack. Read-only.
 -- Every non-NULL value below should look like Base64 gibberish (starts with random characters, no readable text).
 -- Seeded rows (demo Client) already hold ciphertext in WorkoutLogs.NotesEnc, HealthMeasurements.BloodPressureEnc and
--- HeartRateEnc. Appointments.ReasonEnc and Feedback.MessageEnc have no seed rows and no UI/service yet, so create
--- an appointment (as Client) and a trainer feedback message in the UI once those screens exist, then re-run.
+-- HeartRateEnc. Appointments.ReasonEnc and Feedback.MessageEnc have no seed rows, so request an appointment
+-- (as Client) in the UI to create one; create a trainer feedback message once that screen exists, then re-run.
 -- Weight and height are intentionally readable.
 
 USE HealthTrack;
