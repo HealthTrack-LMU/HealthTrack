@@ -3,16 +3,16 @@ using HealthTrack.ViewModels;
 
 namespace HealthTrack.Data;
 
-/// <summary>Sample figures for the three dashboards, read once from Data/dashboard-sample.json.</summary>
-// ponytail: sample data until Components 5 to 8 exist; replace each section with real queries per dashboard.
-public sealed record DashboardSample(ClientDashboardViewModel Client, TrainerDashboardViewModel Trainer, AdminKpiViewModel Admin)
+/// <summary>Sample figures for the Client and Trainer dashboards, read once from Data/dashboard-sample.json. The Administrator dashboard is live (DashboardService).</summary>
+// ponytail: sample data until stages 3 to 5 replace each section with real queries.
+public sealed record DashboardSample(ClientDashboardViewModel Client, TrainerDashboardViewModel Trainer)
 {
     public static DashboardSample Load(string contentRoot)
     {
         var path = Path.Combine(contentRoot, "Data", "dashboard-sample.json");
         var sample = JsonSerializer.Deserialize<DashboardSample>(File.ReadAllText(path), new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        return sample is { Client: not null, Trainer: not null, Admin: not null }
+        return sample is { Client: not null, Trainer: not null }
             ? sample
-            : throw new InvalidOperationException($"{path} must have client, trainer and admin sections.");
+            : throw new InvalidOperationException($"{path} must have client and trainer sections.");
     }
 }
