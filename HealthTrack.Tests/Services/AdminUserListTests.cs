@@ -101,14 +101,30 @@ public sealed class AdminUserListTests : AdminUserServiceTestBase
         AddUser("Gone Trainer", AppRoles.Trainer, active: false);
         using var db = Context();
 
-        var inactive = await Service(db).GetPageAsync(null, null, "Inactive", 1);
+        var deactivated = await Service(db).GetPageAsync(null, null, "Deactivated", 1);
         var active = await Service(db).GetPageAsync(null, null, "active", 1);
-        var combined = await Service(db).GetPageAsync("gone", AppRoles.Client, "Inactive", 1);
+        var combined = await Service(db).GetPageAsync("gone", AppRoles.Client, "Deactivated", 1);
 
-        Assert.AreEqual(2, inactive.Total);
-        Assert.IsTrue(inactive.Items.All(r => !r.IsActive));
+        Assert.AreEqual(2, deactivated.Total);
+        Assert.IsTrue(deactivated.Items.All(r => !r.IsActive));
         Assert.AreEqual(1, active.Total);
         CollectionAssert.AreEqual(new[] { "Gone Client" }, combined.Items.Select(r => r.FullName).ToArray());
+    }
+
+    // BR-09 wording: the filter says "Deactivated". The old "Inactive" value is still understood, so old links keep working.
+    [TestMethod]
+    public async Task StatusFilter_StillAcceptsTheOldInactiveValue_AsDeactivated()
+    {
+        AddUser("Active Client", AppRoles.Client);
+        AddUser("Gone Client", AppRoles.Client, active: false);
+        using var db = Context();
+
+        var legacy = await Service(db).GetPageAsync(null, null, "Inactive", 1);
+        var normalized = AdminUserService.NormalizeFilters(null, null, "inactive");
+
+        Assert.AreEqual(1, legacy.Total);
+        Assert.IsFalse(legacy.Items.Single().IsActive);
+        Assert.AreEqual("Deactivated", normalized.Status);
     }
 
     [TestMethod]
