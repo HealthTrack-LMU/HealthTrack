@@ -1,13 +1,17 @@
 using HealthTrack.Data;
 using HealthTrack.Models;
+using HealthTrack.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HealthTrack.Controllers;
 
-/// <summary>Role dashboards (SRS 4.1), fed by sample data for now; each is limited to its own role (REQ-NF-SEC-3.5).</summary>
+/// <summary>
+/// Role dashboards (SRS 4.1); each is limited to its own role (REQ-NF-SEC-3.5). The Administrator dashboard is live
+/// (DashboardService); the Client and Trainer ones still use sample data.
+/// </summary>
 [Authorize]
-public class DashboardController(DashboardSample sample) : Controller
+public class DashboardController(DashboardSample sample, DashboardService dashboards) : Controller
 {
     [Authorize(Roles = AppRoles.Client)]
     public IActionResult Client() => View(sample.Client);
@@ -19,5 +23,6 @@ public class DashboardController(DashboardSample sample) : Controller
     public IActionResult Trainer() => View(sample.Trainer);
 
     [Authorize(Roles = AppRoles.Administrator)]
-    public IActionResult Admin() => View(sample.Admin);
+    public async Task<IActionResult> Admin() =>
+        await dashboards.GetAdminAsync() is { } model ? View(model) : Forbid();
 }
