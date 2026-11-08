@@ -1,4 +1,3 @@
-using HealthTrack.Data;
 using HealthTrack.Models;
 using HealthTrack.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -7,11 +6,11 @@ using Microsoft.AspNetCore.Mvc;
 namespace HealthTrack.Controllers;
 
 /// <summary>
-/// Role dashboards (SRS 4.1); each is limited to its own role (REQ-NF-SEC-3.5). The Administrator and Client dashboards
-/// are live (DashboardService); the Trainer one still uses sample data.
+/// Role dashboards (SRS 4.1), all live (DashboardService); each is limited to its own role (REQ-NF-SEC-3.5).
+/// The controller only picks the response: the service decides who may see what.
 /// </summary>
 [Authorize]
-public class DashboardController(DashboardSample sample, DashboardService dashboards) : Controller
+public class DashboardController(DashboardService dashboards) : Controller
 {
     [Authorize(Roles = AppRoles.Client)]
     public async Task<IActionResult> Client() =>
@@ -21,7 +20,8 @@ public class DashboardController(DashboardSample sample, DashboardService dashbo
     [Route("Dashboard/Trainer")]
     [Route("Trainer/Dashboard")]
     [Authorize(Roles = AppRoles.Trainer)]
-    public IActionResult Trainer() => View(sample.Trainer);
+    public async Task<IActionResult> Trainer() =>
+        await dashboards.GetTrainerAsync() is { } model ? View(model) : Forbid();
 
     [Authorize(Roles = AppRoles.Administrator)]
     public async Task<IActionResult> Admin() =>
