@@ -255,6 +255,26 @@ public sealed class AdminUsersWebTests
         }
     }
 
+    // BR-09 wording: users are deactivated, never "inactive", in the filter, the badge and the buttons.
+    [TestMethod]
+    public async Task List_UsesTheWordDeactivated_NeverInactive()
+    {
+        using var factory = new HealthTrackFactory(useTestAuthentication: false);
+        var (admin, _) = await SignedInAsync(factory, "boss@test.local", AppRoles.Administrator);
+        var goneId = await factory.CreateUserAsync("gone-word@test.local", Pass, AppRoles.Client, isActive: false);
+
+        var all = await (await admin.GetAsync("/Admin/Users?search=gone-word")).Content.ReadAsStringAsync();
+        var filtered = await (await admin.GetAsync("/Admin/Users?status=Deactivated&search=gone-word")).Content.ReadAsStringAsync();
+
+        foreach (var html in new[] { all, filtered })
+        {
+            Assert.DoesNotContain("Inactive", html, StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.Contains("<option value=\"Deactivated\" selected", filtered);
+        Assert.Contains("gone-word@test.local", filtered);
+        Assert.Contains($"/Admin/Users/{goneId}/Reactivate", filtered);
+    }
+
     [TestMethod]
     public async Task List_NoMatch_ShowsAnEmptyStateMessage()
     {
@@ -300,7 +320,7 @@ public sealed class AdminUsersWebTests
         Assert.AreEqual(trainerId, (await UserOf(factory, clientId)).TrainerId);
         var notifications = await (await client.GetAsync("/Notifications")).Content.ReadAsStringAsync();
         Assert.IsTrue(notifications.Contains("trainer", StringComparison.OrdinalIgnoreCase), "The client's Notifications page shows no assignment alert.");
-        Assert.HasCount(1, (await AuditRows(factory)).Where(a => a.Action == "AdminAssignTrainer").ToList());
+        Assert.HasCount(1, (await AuditRows(factory)).Where(a => a.Action == "AdminAssignTrainer" && a.Detail!.StartsWith($"Client {clientId},")).ToList());
     }
 
     [TestMethod]
