@@ -24,11 +24,7 @@ public class TrainerController(IAccessScopeService scope, TrainerClientService c
     [HttpGet("Client/{id}")]
     public async Task<IActionResult> Client(string id, int workoutPage = 1, int mealPage = 1, int measurementPage = 1)
     {
-        if (!await scope.CanAccessClientAsync(id))
-        {
-            return Forbid();
-        }
-
+        // The service checks ownership first, before it writes the audit row or reads any data, so it is the only guard here.
         var result = await clients.GetDetailAsync(id, workoutPage, mealPage, measurementPage);
         switch (result.Outcome)
         {
