@@ -45,8 +45,9 @@ public sealed record TrainerClientDetailViewModel(
 /// <summary>The "Send feedback" form (REQ-FUNC-3.4): only the message. The Client comes from the route, the Trainer from the sign-in.</summary>
 public sealed class SendFeedbackViewModel
 {
+    // No length attribute on purpose: FeedbackService trims first and then enforces the 1000-character limit, so it is the single
+    // validation authority. The textarea carries maxlength="1000" as a convenience.
     [Required(ErrorMessage = "Please write a message.")]
-    [StringLength(1000, ErrorMessage = "The message can be at most 1000 characters.")]
     [Display(Name = "Message")]
     public string Message { get; set; } = string.Empty;
 }
