@@ -25,6 +25,37 @@ public class ProgressService
     // Local date, the same convention as NotInFutureAttribute (DateTime.Today), so a log dated today is never "future".
     private DateOnly Today => DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
+    /// <summary>
+    /// The Client dashboard tiles (REQ-FUNC-2.2, 2.3): latest reading, 30-day weight change (null with fewer than two points),
+    /// calories burned over today and the previous 6 days, calories eaten today, and the diet target covering today
+    /// (an active plan first, then the one that started last; null when none). Sums run in SQL.
+    /// </summary>
+    public async Task<ClientTilesDto> GetDashboardTilesAsync(string clientId)
+    {
+        var today = Today;
+        var weekStart = today.AddDays(-6);
+
+        var current = await GetCurrentBmiAsync(clientId);
+        var trend = await GetWeightTrendAsync(clientId, 30);
+        decimal? change = trend.Count >= 2 ? trend[^1].Weight - trend[0].Weight : null;
+
+        var burned = await _context.WorkoutLogs.AsNoTracking()
+            .Where(w => w.ClientId == clientId && w.LogDate >= weekStart && w.LogDate <= today)
+            .SumAsync(w => (int?)w.CaloriesBurned) ?? 0;
+
+        var eaten = await _context.MealLogs.AsNoTracking()
+            .Where(m => m.ClientId == clientId && m.LogDate == today)
+            .SumAsync(m => (int?)m.Calories) ?? 0;
+
+        var target = await _context.DietPlans.AsNoTracking()
+            .Where(p => p.ClientId == clientId && p.StartDate <= today && p.EndDate >= today)
+            .OrderByDescending(p => p.IsActive).ThenByDescending(p => p.StartDate).ThenByDescending(p => p.Id)
+            .Select(p => (int?)p.DailyCalorieTarget)
+            .FirstOrDefaultAsync();
+
+        return new ClientTilesDto(current, change, burned, eaten, target);
+    }
+
     /// <summary>BMI from weight in kg and height in cm (BR-06, Appendix C.2); the one formula lives on HealthMeasurement.</summary>
     public decimal CalculateBmi(decimal weightKg, decimal heightCm) => HealthMeasurement.CalculateBmi(weightKg, heightCm);
 
@@ -286,6 +317,12 @@ public class ProgressService
         }
     }
 }
+
+/// <summary>
+/// The four Client dashboard tiles (REQ-FUNC-2.2, 2.3): latest reading, 30-day change, calories burned over the last
+/// 7 days, calories eaten today and the diet target covering today (null when none).
+/// </summary>
+public sealed record ClientTilesDto(CurrentBmiDto? Current, decimal? WeightChange30Days, int CaloriesBurned7Days, int CaloriesToday, int? CalorieTarget);
 
 /// <summary>One weight reading with its BMI and category.</summary>
 public class WeightTrendDto
