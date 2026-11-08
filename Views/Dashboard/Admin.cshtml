@@ -5,7 +5,7 @@
     var totalUsers = Model.Clients + Model.Trainers + Model.Administrators;
     var totalAppointments = Model.AppointmentsByStatus.Sum(s => s.Count);
     var pending = Model.AppointmentsByStatus.FirstOrDefault(s => s.Status == "Pending")?.Count ?? 0;
-    var activePct = totalUsers == 0 ? 0 : (int)Math.Round(100.0 * Model.ActiveUsers7Days / totalUsers);
+    var activePct = totalUsers == 0 ? 0 : Math.Min(100, (int)Math.Round(100.0 * Model.ActiveUsers7Days / totalUsers));
     var maxLogs = Math.Max(1, Model.LogsPerDay.DefaultIfEmpty().Max());
     var peakDay = Model.LogsPerDay.ToList().IndexOf(maxLogs);
     string[] tones = ["warm", "green", "rose", "blue", "mint"];
@@ -25,7 +25,7 @@
 <div class="page-head reveal" style="--i:0">
     <div class="greeting">
         <h2><b>Hello,</b> @name</h2>
-        <p class="muted">@DateTime.Now.ToString("dddd, d MMM yyyy") &middot; Sample data while the UI is being built</p>
+        <p class="muted">@DateTime.Now.ToString("dddd, d MMM yyyy")</p>
     </div>
     <a class="btn btn-dark" href="/Admin/Users/Create">
         @{ Ico("M12 5v14M5 12h14"); }
@@ -98,7 +98,10 @@
             <h3 id="hero-title">Keep HealthTrack<br />running smoothly</h3>
             <p>Search accounts, deactivate or reactivate users, and assign clients to trainers.</p>
         </div>
-        <a class="btn btn-dark" href="/Admin/Users">Manage users</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-dark" href="/Admin/Users">Manage users</a>
+            <a class="btn btn-dark" href="/Reports">View reports</a>
+        </div>
     </section>
 </div>
 
@@ -114,7 +117,9 @@
             <li class="row-sky"><span><i class="dot tone-sky"></i>Clients</span><b>@Model.Clients</b></li>
             <li class="row-lime"><span><i class="dot tone-lime"></i>Trainers</span><b>@Model.Trainers</b></li>
             <li class="row-peach"><span><i class="dot tone-peach"></i>Administrators</span><b>@Model.Administrators</b></li>
+            <li><span><i class="dot"></i>Deactivated</span><b>@Model.DeactivatedUsers</b></li>
         </ul>
+        <p class="muted mb-0">Counts are active accounts; deactivated accounts are shown separately.</p>
     </section>
 
     <section class="panel tint tint-lime reveal" style="--i:8" aria-labelledby="active-title">
@@ -146,25 +151,34 @@
     <section class="panel reveal" style="--i:10" aria-labelledby="activity-title">
         <div class="panel-head">
             <div class="panel-title"><span class="panel-ico">@{ Ico("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"); }</span><h3 id="activity-title">Recent activity</h3></div>
-            <a class="chip chip-soft" href="#">View latest 50</a>
+            <span class="chip chip-soft">Latest @Model.RecentActivity.Count</span>
         </div>
-        <ul class="req-list">
-            @foreach (var a in Model.RecentActivity)
-            {
-                <li>
-                    <i class="avatar-sm" aria-hidden="true">@(a.User.Length > 0 ? a.User[0] : '?')</i>
-                    <span class="req-text"><b>@a.Action</b><small>@a.User &middot; @a.When</small></span>
-                </li>
-            }
-        </ul>
+        @if (Model.RecentActivity.Count == 0)
+        {
+            <p class="muted mb-0">No activity recorded yet.</p>
+        }
+        else
+        {
+            @* The latest 50 audit rows, newest first; the detail text is never shown (it holds ids). *@
+            <ul class="req-list" style="max-height:26rem;overflow-y:auto">
+                @foreach (var a in Model.RecentActivity)
+                {
+                    var local = DateTime.SpecifyKind(a.WhenUtc, DateTimeKind.Utc).ToLocalTime();
+                    <li>
+                        <i class="avatar-sm" aria-hidden="true">@(a.User.Length > 0 ? a.User[0] : '?')</i>
+                        <span class="req-text"><b>@HealthTrack.ViewModels.ActivityLabels.For(a.Action)</b><small>@a.User &middot; <time datetime="@a.WhenUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")">@local.ToString("dd MMM yyyy, HH:mm")</time></small></span>
+                    </li>
+                }
+            </ul>
+        }
     </section>
 
     <section class="panel tint tint-peach reveal" style="--i:11" aria-labelledby="unassigned-title">
         <div class="panel-head">
             <div class="panel-title"><span class="panel-ico">@{ Ico("M9 4.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 11h6"); }</span><h3 id="unassigned-title">Clients without a trainer</h3></div>
-            <span class="chip chip-soft">@Model.UnassignedClients.Count</span>
+            <span class="chip chip-soft">@Model.UnassignedTotal</span>
         </div>
-        @if (Model.UnassignedClients.Count == 0)
+        @if (Model.UnassignedTotal == 0)
         {
             <p class="muted mb-0">Every client has a trainer.</p>
         }
@@ -174,12 +188,17 @@
                 @foreach (var c in Model.UnassignedClients)
                 {
                     <li>
-                        <i class="avatar-sm" aria-hidden="true">@(c.Length > 0 ? c[0] : '?')</i>
-                        <span class="req-text"><b>@c</b><small>No trainer assigned</small></span>
-                        <a class="btn btn-sm btn-dark" href="#" aria-label="Assign a trainer to @c">Assign</a>
+                        <i class="avatar-sm" aria-hidden="true">@(c.Name.Length > 0 ? c.Name[0] : '?')</i>
+                        <span class="req-text"><b>@c.Name</b><small>No trainer assigned</small></span>
+                        @* The Users page holds the assign form. *@
+                        <a class="btn btn-sm btn-dark" href="/Admin/Users#unassigned-heading" aria-label="Assign a trainer to @c.Name">Assign</a>
                     </li>
                 }
             </ul>
+            @if (Model.UnassignedTotal > Model.UnassignedClients.Count)
+            {
+                <p class="muted mt-2 mb-0">Showing @Model.UnassignedClients.Count of @Model.UnassignedTotal.</p>
+            }
         }
     </section>
 </div>
