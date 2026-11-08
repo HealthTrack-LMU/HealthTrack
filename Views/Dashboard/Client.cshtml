@@ -1,34 +1,24 @@
 @model ClientDashboardViewModel
 @using System.Globalization
+@using HealthTrack.Models
 @{
     ViewData["Title"] = "Client dashboard";
     var name = User.FindFirst("FullName")?.Value ?? "there";
     var first = name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name;
     var inv = CultureInfo.InvariantCulture;
 
-    // Sample data from Data/dashboard-sample.json. The real page must load only the signed-in Client's records (BR-02).
-    var workout = Model.Workout;
-    var meals = Model.Meals;
-    var appointments = Model.Appointments.Take(5).ToArray();
-    var notices = Model.Notices;
-    var weights = Model.Weights30Days.Count > 0 ? Model.Weights30Days.ToArray() : [0d];
-    var today = DateTime.Now.ToString("dddd, d MMMM", inv);
+    var plan = Model.Plan;
+    var workoutDone = plan.Workout.Count(w => w.Done);
+    var mealsLogged = plan.Meals.Count(m => m.Logged);
+    // The bar exists only when a diet plan gives a target, and its width is guarded against a zero target.
+    var kcalPct = Model.CalorieTarget is > 0 and var target ? Math.Min(100, 100 * Model.CaloriesToday / target) : 0;
+    var changeText = Model.WeightChange30Days is { } change ? change.ToString("+0.0;-0.0;0.0", inv) : null;
+    var chartLabel = Model.WeightKg is { } latest
+        ? $"Weight over the last 30 days. Latest {latest.ToString("F1", inv)} kilograms."
+        : "Weight over the last 30 days. No measurements yet.";
 
-    var workoutDone = workout.Count(w => w.Done);
-    var kcalPct = Model.CalorieTarget == 0 ? 0 : Math.Min(100, 100 * Model.CaloriesToday / Model.CalorieTarget);
-    var change = weights[^1] - weights[0];
-    var chartLabel = $"Weight changed from {weights[0].ToString("F1", inv)} to {weights[^1].ToString("F1", inv)} kilograms over 30 days";
-    var changeText = change.ToString("+0.0;-0.0;0.0", inv);
-
-    // Weight chart geometry (viewBox 0 0 640 230).
-    const double W = 640, H = 230, padL = 44, padR = 14, padT = 14, padB = 12;
-    var lo = Math.Floor(weights.Min() - 0.5); var hi = Math.Ceiling(weights.Max() + 0.5);
-    var gridLines = Enumerable.Range((int)lo + 1, (int)(hi - lo) - 1).Select(g => (double)g).ToArray();
-    double X(int i) => padL + i * (W - padL - padR) / Math.Max(1, weights.Length - 1);
-    double Y(double v) => padT + (hi - v) / (hi - lo) * (H - padT - padB);
-    string P(double v) => v.ToString("F1", inv);
-    var pts = string.Join(" ", weights.Select((v, i) => $"{P(X(i))},{P(Y(v))}"));
-    var area = $"{P(X(0))},{P(H - padB)} {pts} {P(X(weights.Length - 1))},{P(H - padB)}";
+    // Times are stored in UTC and shown in local time (SRS Section 6).
+    DateTime Local(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
 
     // Static single-path icons, constants only (never user data).
     void Ico(string d)
@@ -41,33 +31,60 @@
     const string flame = "M12 3c3 3 6 5 6 9a6 6 0 0 1-12 0c0-4 3-6 6-9z";
     const string bell = "M6 8a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6zM9.500 20a2.500 2.500 0 0 0 5 0";
     const string check = "M5 12l4 4 10-10";
-    const string calendar = "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4";
     const string chat = "M4 5h16v11H9l-5 4V5z";
 }
+
+<partial name="_StatusMessages" />
 
 <div class="page-head reveal" style="--i:0">
     <div class="greeting">
         <h2><b>Hello,</b> @first</h2>
-        <p class="muted">Your plans, logs and appointments will appear here. Sample data while the UI is being built.</p>
+        <p class="muted">Your plans, logs and appointments at a glance.</p>
     </div>
-    <a class="btn btn-dark" href="/WorkoutLogs">
-        @{ Ico("M12 5v14M5 12h14"); }
-        Log a workout
-    </a>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-dark" href="/WorkoutLogs/Create">
+            @{ Ico("M12 5v14M5 12h14"); }
+            Log a workout
+        </a>
+        <a class="btn btn-dark" href="/MealLogs/Create">
+            @{ Ico("M12 5v14M5 12h14"); }
+            Log a meal
+        </a>
+        <a class="btn btn-dark" href="/Measurements/Create">
+            @{ Ico("M12 5v14M5 12h14"); }
+            Log a measurement
+        </a>
+    </div>
 </div>
 
 <div class="kpi-row">
     <article class="kpi reveal" style="--i:1">
         <span class="kpi-icon tone-bg-sky">@{ Ico(scale); }</span>
         <span class="kpi-label">Current weight</span>
-        <b class="kpi-value">@Model.WeightKg.ToString("F1", inv)<small class="kpi-unit"> kg</small></b>
-        <span class="delta up">@changeText kg in 30 days</span>
+        @if (Model.WeightKg is { } kg)
+        {
+            <b class="kpi-value">@kg.ToString("F1", inv)<small class="kpi-unit"> kg</small></b>
+            <span class="delta flat">@(changeText is null ? "No 30-day change yet" : $"{changeText} kg in 30 days")</span>
+        }
+        else
+        {
+            <b class="kpi-value">&mdash;</b>
+            <span class="delta flat">No measurement yet &middot; <a href="/Measurements/Create">Add one</a></span>
+        }
     </article>
     <article class="kpi reveal" style="--i:2">
         <span class="kpi-icon tone-bg-lime">@{ Ico(body); }</span>
         <span class="kpi-label">BMI</span>
-        <b class="kpi-value">@Model.Bmi.ToString("F1", inv)</b>
-        <span class="delta flat">@Model.BmiCategory</span>
+        @if (Model.Bmi is { } bmi)
+        {
+            <b class="kpi-value">@bmi.ToString("F1", inv)</b>
+            <span class="delta flat">@Model.BmiCategory</span>
+        }
+        else
+        {
+            <b class="kpi-value">&mdash;</b>
+            <span class="delta flat">Needs a measurement</span>
+        }
     </article>
     <article class="kpi reveal" style="--i:3">
         <span class="kpi-icon tone-bg-peach">@{ Ico(flame); }</span>
@@ -78,8 +95,16 @@
     <article class="kpi reveal" style="--i:4">
         <span class="kpi-icon tone-bg-sand">@{ Ico(plate); }</span>
         <span class="kpi-label">Calories today</span>
-        <b class="kpi-value">@Model.CaloriesToday.ToString("N0", inv)<small class="kpi-unit"> / @Model.CalorieTarget.ToString("N0", inv) kcal</small></b>
-        <div class="kcal-bar" role="img" aria-label="@Model.CaloriesToday of @Model.CalorieTarget kilocalories of the diet target"><span style="width:@kcalPct%"></span></div>
+        @if (Model.CalorieTarget is { } goal)
+        {
+            <b class="kpi-value">@Model.CaloriesToday.ToString("N0", inv)<small class="kpi-unit"> / @goal.ToString("N0", inv) kcal</small></b>
+            <div class="kcal-bar" role="img" aria-label="@Model.CaloriesToday of @goal kilocalories of the diet target"><span style="width:@kcalPct%"></span></div>
+        }
+        else
+        {
+            <b class="kpi-value">@Model.CaloriesToday.ToString("N0", inv)<small class="kpi-unit"> kcal</small></b>
+            <span class="delta flat">No diet plan target</span>
+        }
     </article>
 </div>
 
@@ -88,58 +113,85 @@
         <div class="panel-head">
             <div>
                 <h3 id="today-title">Today's plan</h3>
-                <p class="muted mb-0">@today</p>
+                <p class="muted mb-0">@Model.Today.ToString("dddd, d MMMM", inv)</p>
             </div>
-            <span class="chip chip-soft">@workoutDone of @workout.Count exercises done</span>
+            @if (plan.Workout.Count > 0)
+            {
+                <span class="chip chip-soft">@workoutDone of @plan.Workout.Count exercises done</span>
+            }
         </div>
         <div class="today-grid">
             <div class="today-block tb-sky">
-                <h4>Workout &middot; @Model.WorkoutTitle</h4>
-                <ul class="todo-list">
-                    @foreach (var w in workout)
-                    {
-                        <li class="@(w.Done ? "done" : null)">
-                            <span class="tick" aria-hidden="true">@{ if (w.Done) { Ico(check); } }</span>
-                            <span class="todo-text"><b>@w.Exercise</b><small>@w.Detail</small></span>
-                            @if (w.Done)
-                            {
-                                <span class="visually-hidden">Done</span>
-                            }
-                            else
-                            {
-                                <a class="btn btn-sm btn-dark log-link" href="/WorkoutLogs" aria-label="Log @w.Exercise">Log</a>
-                            }
-                        </li>
-                    }
-                </ul>
-                <div class="today-foot">
-                    <span><b>@workoutDone</b> of @workout.Count done</span>
-                    <div class="kcal-bar" role="img" aria-label="@workoutDone of @workout.Count exercises done"><span style="width:@(workout.Count == 0 ? 0 : 100 * workoutDone / workout.Count)%"></span></div>
-                </div>
+                <h4>Workout@(plan.WorkoutTitle is null ? "" : " · " + plan.WorkoutTitle)</h4>
+                @if (!plan.HasWorkoutPlan)
+                {
+                    <p class="muted mb-0">No workout plan yet. Your trainer's plan will appear here.</p>
+                }
+                else if (plan.Workout.Count == 0)
+                {
+                    <p class="muted mb-0">Rest day: no workout planned today.</p>
+                }
+                else
+                {
+                    <ul class="todo-list">
+                        @foreach (var w in plan.Workout)
+                        {
+                            <li class="@(w.Done ? "done" : null)">
+                                <span class="tick" aria-hidden="true">@{ if (w.Done) { Ico(check); } }</span>
+                                <span class="todo-text"><b>@w.Exercise</b><small>@w.Detail</small></span>
+                                @if (w.Done)
+                                {
+                                    <span class="visually-hidden">Done</span>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-sm btn-dark log-link" href="/WorkoutLogs/Create?workoutPlanItemId=@w.Id" aria-label="Log @w.Exercise">Log</a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    <div class="today-foot">
+                        <span><b>@workoutDone</b> of @plan.Workout.Count done</span>
+                        <div class="kcal-bar" role="img" aria-label="@workoutDone of @plan.Workout.Count exercises done"><span style="width:@(100 * workoutDone / plan.Workout.Count)%"></span></div>
+                    </div>
+                }
             </div>
             <div class="today-block tb-sand">
-                <h4>Meals &middot; @meals.Count(m => m.Logged) of @meals.Count logged</h4>
-                <ul class="todo-list">
-                    @foreach (var m in meals)
-                    {
-                        <li class="@(m.Logged ? "done" : null)">
-                            <span class="tick" aria-hidden="true">@{ if (m.Logged) { Ico(check); } }</span>
-                            <span class="todo-text"><b>@m.Meal</b><small>@m.Food &middot; @m.Kcal kcal</small></span>
-                            @if (m.Logged)
-                            {
-                                <span class="visually-hidden">Logged</span>
-                            }
-                            else
-                            {
-                                <a class="btn btn-sm btn-dark log-link" href="#" aria-label="Log @m.Meal">Log</a>
-                            }
-                        </li>
-                    }
-                </ul>
-                <div class="today-foot">
-                    <span><b>@Model.CaloriesToday.ToString("N0", inv)</b> of @Model.CalorieTarget.ToString("N0", inv) kcal target</span>
-                    <div class="kcal-bar" role="img" aria-label="@Model.CaloriesToday of @Model.CalorieTarget kilocalories of the diet target"><span style="width:@kcalPct%"></span></div>
-                </div>
+                <h4>Meals@(plan.DietTitle is null ? "" : " · " + plan.DietTitle)</h4>
+                @if (!plan.HasDietPlan)
+                {
+                    <p class="muted mb-0">No diet plan yet. Your trainer's plan will appear here.</p>
+                }
+                else
+                {
+                    <ul class="todo-list">
+                        @foreach (var m in plan.Meals)
+                        {
+                            <li class="@(m.Logged ? "done" : null)">
+                                <span class="tick" aria-hidden="true">@{ if (m.Logged) { Ico(check); } }</span>
+                                <span class="todo-text"><b>@m.MealType</b><small>@m.Description &middot; @m.Calories kcal</small></span>
+                                @if (m.Logged)
+                                {
+                                    <span class="visually-hidden">Logged</span>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-sm btn-dark log-link" href="/MealLogs/Create?dietPlanItemId=@m.Id" aria-label="Log @m.MealType">Log</a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    <div class="today-foot">
+                        <span>
+                            <b>@Model.CaloriesToday.ToString("N0", inv)</b>
+                            @(Model.CalorieTarget is { } dayTarget ? $"of {dayTarget.ToString("N0", inv)} kcal target" : "kcal today") &middot; @mealsLogged of @plan.Meals.Count meals logged
+                        </span>
+                        @if (Model.CalorieTarget is not null)
+                        {
+                            <div class="kcal-bar" role="img" aria-label="@Model.CaloriesToday of @Model.CalorieTarget kilocalories of the diet target"><span style="width:@kcalPct%"></span></div>
+                        }
+                    </div>
+                }
             </div>
         </div>
     </section>
@@ -147,18 +199,26 @@
     <section class="tr-card req-card reveal" style="--i:6" aria-labelledby="appt-title">
         <div class="panel-head">
             <h3 id="appt-title">Upcoming appointments</h3>
-            <span class="chip chip-soft">Next @appointments.Length</span>
+            <span class="chip chip-soft">Next @Model.Appointments.Count</span>
         </div>
-        <ul class="req-list">
-            @foreach (var a in appointments)
-            {
-                <li class="appt-item">
-                    <span class="date-block" aria-hidden="true"><b>@a.Day</b>@a.Month</span>
-                    <span class="req-text"><b>@a.Title</b><small>@a.Time &middot; @a.Provider</small></span>
-                    <span class="chip @(a.Status == "Approved" ? null : "chip-soft") appt-status">@a.Status</span>
-                </li>
-            }
-        </ul>
+        @if (Model.Appointments.Count == 0)
+        {
+            <p class="muted">No upcoming appointments.</p>
+        }
+        else
+        {
+            <ul class="req-list">
+                @foreach (var a in Model.Appointments)
+                {
+                    var start = Local(a.StartUtc);
+                    <li class="appt-item">
+                        <span class="date-block" aria-hidden="true"><b>@start.ToString("dd", inv)</b>@start.ToString("MMM", inv)</span>
+                        <span class="req-text"><b>@start.ToString("ddd, d MMM", inv)</b><small>@start.ToString("HH:mm", inv) &middot; @a.Provider</small></span>
+                        <span class="chip @(a.Status == AppointmentStatus.Approved ? null : "chip-soft") appt-status">@a.Status</span>
+                    </li>
+                }
+            </ul>
+        }
         <div class="next-up book">
             <b>Need a session?</b>
             <small>Pick a time that suits you and your trainer.</small>
@@ -173,50 +233,78 @@
         <div class="panel-head">
             <div>
                 <h3 id="weight-title">Weight, last 30 days</h3>
-                <p class="muted mb-0">Latest @weights[^1].ToString("F1", inv) kg</p>
+                <p class="muted mb-0">
+                    @if (Model.WeightKg is { } latestKg)
+                    {
+                        @:Latest @latestKg.ToString("F1", inv) kg@(Model.MeasuredOn is { } measured ? $" ({measured.ToString("d MMM yyyy", inv)})" : "")
+                    }
+                    else
+                    {
+                        @:No measurement yet
+                    }
+                </p>
             </div>
-            <span class="chip chip-soft">@changeText kg</span>
-        </div>
-        <div class="wt-wrap">
-            <svg class="wt-chart" viewBox="0 0 640 230" role="img" aria-label="@chartLabel">
-                @foreach (var g in gridLines)
-                {
-                    <line class="wt-grid" x1="@P(padL)" x2="@P(W - padR)" y1="@P(Y(g))" y2="@P(Y(g))" />
-                }
-                <polygon class="wt-area" points="@area" />
-                <polyline class="wt-line" points="@pts" />
-                <circle class="wt-dot" cx="@P(X(weights.Length - 1))" cy="@P(Y(weights[^1]))" r="5" />
-            </svg>
-            @foreach (var g in gridLines)
+            @if (changeText is not null)
             {
-                <span class="wt-y" style="top:@P(100 * Y(g) / H)%" aria-hidden="true">@g.ToString("F0", inv)</span>
+                <span class="chip chip-soft">@changeText kg</span>
             }
         </div>
-        <div class="wt-x" aria-hidden="true"><span>30 days ago</span><span>Today</span></div>
+        <div id="client-dashboard" data-weight-url="@Url.Action("WeightData", "Progress", new { days = 30 })">
+            <div style="position:relative;height:230px">
+                <canvas id="weight-chart" role="img" aria-label="@chartLabel"></canvas>
+            </div>
+            <p class="muted mb-0" id="weight-empty" hidden>No measurements in the last 30 days. <a href="/Measurements/Create">Add a measurement</a></p>
+            <p class="text-danger mb-0" id="weight-error" role="alert" hidden>The chart could not be loaded. Please refresh the page and try again.</p>
+        </div>
     </section>
 
     <aside class="tr-side">
         <section class="tr-card reveal" style="--i:8" aria-labelledby="note-title">
             <div class="panel-head"><h3 id="note-title">Notifications</h3><span class="chip chip-soft">@Model.UnreadCount unread</span></div>
-            <ul class="notice-list">
-                @foreach (var n in notices)
-                {
-                    <li>
-                        <span class="notice-ico tone-bg-@(n.Tone == "green" ? "lime" : n.Tone == "blue" ? "sky" : "sand")">@{ Ico(bell); }</span>
-                        <span class="req-text"><b>@n.Text</b><small>@n.Time</small></span>
-                    </li>
-                }
-            </ul>
+            @if (Model.Notices.Count == 0)
+            {
+                <p class="muted">No notifications yet.</p>
+            }
+            else
+            {
+                <ul class="notice-list">
+                    @foreach (var n in Model.Notices)
+                    {
+                        <li>
+                            <span class="notice-ico tone-bg-sky">@{ Ico(bell); }</span>
+                            <span class="req-text"><b>@n.Message</b><small>@Local(n.CreatedAt).ToString("dd MMM yyyy, HH:mm", inv)</small></span>
+                            @if (!n.IsRead)
+                            {
+                                <span class="chip">New</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            <a class="tr-link" href="/Notifications">All notifications &rarr;</a>
         </section>
 
-        @if (Model.Feedback is { } fb)
-        {
-            <section class="feedback-card reveal" style="--i:9" aria-labelledby="fb-title">
-                <span class="chip">@{ Ico(chat); } From your trainer</span>
-                <h3 id="fb-title" class="visually-hidden">Latest trainer feedback</h3>
-                <p>@fb.Message</p>
-                <small>@fb.Trainer &middot; @fb.When</small>
-            </section>
-        }
+        <section class="feedback-card reveal" style="--i:9" aria-labelledby="fb-title">
+            <span class="chip">@{ Ico(chat); } From your trainer</span>
+            <h3 id="fb-title" class="visually-hidden">Latest trainer feedback</h3>
+            @switch (Model.Feedback.Status)
+            {
+                case FeedbackStatus.Available:
+                    <p>@Model.Feedback.Message</p>
+                    <small>@Model.Feedback.TrainerName &middot; @(Model.Feedback.CreatedAt is { } sent ? Local(sent).ToString("d MMM yyyy", inv) : "")</small>
+                    break;
+                case FeedbackStatus.Unreadable:
+                    <p>This feedback cannot be displayed right now.</p>
+                    break;
+                default:
+                    <p>No feedback from your trainer yet.</p>
+                    break;
+            }
+        </section>
     </aside>
 </div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/dist/chart.umd.js"></script>
+    <script src="~/js/client-dashboard.js" asp-append-version="true"></script>
+}
