@@ -47,7 +47,7 @@
         <select name="status" class="form-select" style="max-width:170px" aria-label="Filter by status">
             <option value="">All statuses</option>
             <option value="Active" selected="@(Model.Status == "Active")">Active</option>
-            <option value="Inactive" selected="@(Model.Status == "Inactive")">Inactive</option>
+            <option value="Deactivated" selected="@(Model.Status == "Deactivated")">Deactivated</option>
         </select>
         <button type="submit" class="btn btn-secondary">Filter</button>
         @if (Model.Search is not null || Model.Role is not null || Model.Status is not null)
@@ -111,7 +111,7 @@
                             }
                         </td>
                         <td>@(row.LastLoginAt is { } login ? DateTime.SpecifyKind(login, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yyyy, HH:mm") : "Never")</td>
-                        <td><span class="@(row.IsActive ? "pill pill-success" : "pill pill-muted")">@(row.IsActive ? "Active" : "Inactive")</span></td>
+                        <td><span class="@(row.IsActive ? "pill pill-success" : "pill pill-muted")">@(row.IsActive ? "Active" : "Deactivated")</span></td>
                         <td class="text-end text-nowrap">
                             @if (!row.IsActive)
                             {
