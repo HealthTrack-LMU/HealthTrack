@@ -100,7 +100,7 @@ public sealed class ReportServiceQueryTests
         }
 
         var scope = new AccessScopeService(new HttpContextAccessor { HttpContext = http }, db);
-        return new ReportService(db, ProgressFor(db), scope);
+        return new ReportService(db, ProgressFor(db), scope, new FixedTimeProvider(new DateTimeOffset(Today.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero)));
     }
 
     private static ProgressService ProgressFor(ApplicationDbContext db) =>
