@@ -43,6 +43,37 @@ public class LogService(
         return await PlanLinks.WorkoutItemsAsync(context, scope.UserId!, DateOnly.FromDateTime(DateTime.Today), keepId);
     }
 
+    // A new-workout form for a dashboard quick-log link: filled from the plan item, but ONLY when the id is in the offered list
+    // (today's items of this client's active plans). Any other id gives the normal blank form, so ids cannot be probed.
+    public async Task<WorkoutLogViewModel> PrefillWorkoutAsync(int? workoutPlanItemId, List<SelectListItem> offered)
+    {
+        if (workoutPlanItemId is not { } itemId || !offered.Any(o => o.Value == itemId.ToString()))
+            return new WorkoutLogViewModel();
+
+        var item = await context.WorkoutPlanItems.AsNoTracking()
+            .Where(i => i.Id == itemId && i.WorkoutPlan.ClientId == scope.UserId)
+            .Select(i => new { i.ExerciseName, i.DurationMinutes })
+            .FirstOrDefaultAsync();
+        if (item is null) return new WorkoutLogViewModel();
+
+        return new WorkoutLogViewModel { WorkoutPlanItemId = itemId, ExerciseName = item.ExerciseName, DurationMinutes = item.DurationMinutes };
+    }
+
+    // The same for a new meal: meal type, description and calories come from the diet plan item, only when it is offered.
+    public async Task<MealLogViewModel> PrefillMealAsync(int? dietPlanItemId, List<SelectListItem> offered)
+    {
+        if (dietPlanItemId is not { } itemId || !offered.Any(o => o.Value == itemId.ToString()))
+            return new MealLogViewModel();
+
+        var item = await context.DietPlanItems.AsNoTracking()
+            .Where(i => i.Id == itemId && i.DietPlan.ClientId == scope.UserId)
+            .Select(i => new { i.MealType, i.Description, i.Calories })
+            .FirstOrDefaultAsync();
+        if (item is null) return new MealLogViewModel();
+
+        return new MealLogViewModel { DietPlanItemId = itemId, MealType = item.MealType, Description = item.Description, Calories = item.Calories };
+    }
+
     // Error text when the chosen item is not one of the offered ones, otherwise null.
     public string? CheckWorkoutPlanItem(List<SelectListItem> offered, int? chosenId) =>
         PlanLinks.IsOffered(offered, chosenId) ? null : WorkoutPlanItemError;
