@@ -97,7 +97,10 @@ public sealed class AdminDashboardTests
         Assert.DoesNotContain("Nina Petrova", html);
         Assert.DoesNotContain("5 min ago", html);
         Assert.Contains("Deactivated", html);
-        Assert.IsTrue(Regex.IsMatch(html, @"Deactivated</span><b>1</b>"), "The deactivated figure is missing or wrong.");
+        // The demo seed already holds a deactivated client, so compare with the database instead of a fixed number.
+        var deactivated = await WithDb(factory, db => db.Users.CountAsync(u => !u.IsActive));
+        Assert.IsGreaterThanOrEqualTo(1, deactivated);
+        Assert.IsTrue(Regex.IsMatch(html, $@"Deactivated</span><b>{deactivated}</b>"), "The deactivated figure is missing or wrong.");
     }
 
     [TestMethod]
