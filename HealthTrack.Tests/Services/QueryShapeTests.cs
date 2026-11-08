@@ -124,7 +124,7 @@ public sealed class QueryShapeTests
         {
             User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId), new Claim(ClaimTypes.Role, role)], "Test"))
         };
-        return new ReportService(db, new ProgressService(db, Clock), new AccessScopeService(new HttpContextAccessor { HttpContext = http }, db));
+        return new ReportService(db, new ProgressService(db, Clock), new AccessScopeService(new HttpContextAccessor { HttpContext = http }, db), Clock);
     }
 
     // Runs one call against a logging context and returns the SQL it sent.
