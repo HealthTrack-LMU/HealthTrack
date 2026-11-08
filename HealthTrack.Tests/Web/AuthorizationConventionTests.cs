@@ -127,6 +127,27 @@ public sealed class AuthorizationConventionTests
         }
     }
 
+    // P5: the Trainer's client pages and the feedback POST are Trainer-only, and every POST validates the anti-forgery token.
+    [TestMethod]
+    [DataRow("TrainerController")]
+    [DataRow("FeedbackController")]
+    public void TrainerClientControllers_AreTrainerOnly_AndEveryPostIsForgeryProtected(string name)
+    {
+        var controller = WebControllers().Single(c => c.Name == name);
+        var actions = Actions(controller).ToList();
+        Assert.IsNotEmpty(actions);
+
+        foreach (var action in actions)
+        {
+            Assert.IsFalse(action.GetCustomAttributes<AllowAnonymousAttribute>(true).Any(), $"{name}.{action.Name}");
+            CollectionAssert.AreEqual(new[] { "Trainer" }, RolesOf(controller, action).Distinct().ToArray(), $"{name}.{action.Name}");
+            if (action.GetCustomAttributes<HttpPostAttribute>().Any())
+            {
+                Assert.IsTrue(action.GetCustomAttributes<ValidateAntiForgeryTokenAttribute>().Any(), $"{name}.{action.Name} lacks [ValidateAntiForgeryToken].");
+            }
+        }
+    }
+
     [TestMethod]
     public void AdministratorCheck_FlagsControllersThatAllowAdministrator()
     {
