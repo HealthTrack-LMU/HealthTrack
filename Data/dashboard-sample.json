@@ -1,48 +1,4 @@
 {
-  "client": {
-    "weightKg": 72.4,
-    "bmi": 23.1,
-    "bmiCategory": "Healthy weight",
-    "caloriesBurned7Days": 1870,
-    "caloriesToday": 1030,
-    "calorieTarget": 2200,
-    "workoutTitle": "Upper body",
-    "workout": [
-      { "exercise": "Bench press", "detail": "3 × 10", "done": true },
-      { "exercise": "Seated row", "detail": "3 × 12", "done": true },
-      { "exercise": "Shoulder press", "detail": "3 × 10", "done": false },
-      { "exercise": "Plank", "detail": "3 × 45 s", "done": false }
-    ],
-    "meals": [
-      { "meal": "Breakfast", "food": "Oats and berries", "kcal": 420, "logged": true },
-      { "meal": "Lunch", "food": "Chicken grain bowl", "kcal": 610, "logged": true },
-      { "meal": "Snack", "food": "Greek yoghurt and almonds", "kcal": 250, "logged": false },
-      { "meal": "Dinner", "food": "Salmon, rice, greens", "kcal": 680, "logged": false }
-    ],
-    "appointments": [
-      { "day": "23", "month": "Oct", "time": "Thu 10:00", "title": "Check-in", "provider": "Tara Trainer", "status": "Approved" },
-      { "day": "27", "month": "Oct", "time": "Mon 09:30", "title": "Form review", "provider": "Tara Trainer", "status": "Pending" },
-      { "day": "30", "month": "Oct", "time": "Thu 15:30", "title": "Plan review", "provider": "Tara Trainer", "status": "Approved" },
-      { "day": "04", "month": "Nov", "time": "Tue 11:00", "title": "Nutrition check", "provider": "Tara Trainer", "status": "Pending" },
-      { "day": "06", "month": "Nov", "time": "Thu 10:00", "title": "Check-in", "provider": "Tara Trainer", "status": "Approved" },
-      { "day": "13", "month": "Nov", "time": "Thu 10:00", "title": "Check-in", "provider": "Tara Trainer", "status": "Pending" }
-    ],
-    "unreadCount": 3,
-    "notices": [
-      { "text": "Your appointment on 23 Oct was approved", "time": "2 h ago", "tone": "green" },
-      { "text": "New workout plan assigned: Upper body", "time": "Yesterday", "tone": "blue" },
-      { "text": "Reminder: log your evening meal", "time": "Yesterday", "tone": "sand" }
-    ],
-    "feedback": {
-      "message": "Great consistency this week. Add a short walk on rest days and keep logging your meals.",
-      "trainer": "Tara Trainer",
-      "when": "2 days ago"
-    },
-    "weights30Days": [
-      74.1, 74.0, 74.2, 73.9, 73.8, 73.9, 73.6, 73.7, 73.5, 73.4, 73.6, 73.3, 73.2, 73.3, 73.1,
-      73.0, 73.2, 72.9, 72.8, 72.9, 72.7, 72.8, 72.6, 72.7, 72.5, 72.6, 72.4, 72.5, 72.3, 72.4
-    ]
-  },
   "trainer": {
     "clients": [
       { "id": "1", "name": "Alex Keller", "plan": "Strength block", "weightKg": 81.2, "bmi": 25.1, "adherence": 86, "lastLog": "Today" },
