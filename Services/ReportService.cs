@@ -4,8 +4,65 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HealthTrack.Services;
 
-public class ReportService(ApplicationDbContext context, ProgressService progress, IAccessScopeService scope)
+public class ReportService(ApplicationDbContext context, ProgressService progress, IAccessScopeService scope, TimeProvider time)
 {
+    private static readonly string[] WeekDayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+    /// <summary>
+    /// Administrator dashboard figures (REQ-FUNC-4.1). Null for anyone but an Administrator. Everything is counted or grouped
+    /// in SQL, one query after another on this context; no log, appointment or user row is ever loaded (BR-08, REQ-NF-PERF-1.3).
+    /// "This week" is the Monday-to-Sunday week of the local date; active users are those who signed in during the last 7 x 24 hours.
+    /// </summary>
+    public async Task<AdminOverviewDto?> GetAdminOverviewAsync()
+    {
+        if (!scope.IsAdministrator)
+        {
+            return null;
+        }
+
+        var cutoff = time.GetUtcNow().UtcDateTime.AddDays(-7);
+        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var sunday = monday.AddDays(6);
+
+        // Accounts per role and active flag, as one grouped query.
+        var roleCounts = await (from u in context.Users.AsNoTracking()
+                                join ur in context.UserRoles on u.Id equals ur.UserId
+                                join r in context.Roles on ur.RoleId equals r.Id
+                                group u by new { r.Name, u.IsActive } into g
+                                select new { g.Key.Name, g.Key.IsActive, Count = g.Count() }).ToListAsync();
+        int Active(string role) => roleCounts.Where(x => x.IsActive && x.Name == role).Sum(x => x.Count);
+
+        var activeUsers = await context.Users.AsNoTracking()
+            .CountAsync(u => u.IsActive && u.LastLoginAt != null && u.LastLoginAt >= cutoff);
+
+        var byStatus = (await context.Appointments.AsNoTracking()
+            .GroupBy(a => a.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync()).ToDictionary(x => x.Status, x => x.Count);
+
+        var workouts = await context.WorkoutLogs.AsNoTracking().Where(l => l.LogDate >= monday && l.LogDate <= sunday)
+            .GroupBy(l => l.LogDate).Select(g => new { Day = g.Key, Count = g.Count() }).ToListAsync();
+        var meals = await context.MealLogs.AsNoTracking().Where(l => l.LogDate >= monday && l.LogDate <= sunday)
+            .GroupBy(l => l.LogDate).Select(g => new { Day = g.Key, Count = g.Count() }).ToListAsync();
+        var measurements = await context.HealthMeasurements.AsNoTracking().Where(m => m.MeasuredOn >= monday && m.MeasuredOn <= sunday)
+            .GroupBy(m => m.MeasuredOn).Select(g => new { Day = g.Key, Count = g.Count() }).ToListAsync();
+
+        var perDay = Enumerable.Range(0, 7)
+            .Select(i => monday.AddDays(i))
+            .Select(day => workouts.Concat(meals).Concat(measurements).Where(x => x.Day == day).Sum(x => x.Count))
+            .ToList();
+
+        return new AdminOverviewDto(
+            Active(AppRoles.Client), Active(AppRoles.Trainer), Active(AppRoles.Administrator),
+            roleCounts.Where(x => !x.IsActive).Sum(x => x.Count),
+            activeUsers,
+            Enum.GetValues<AppointmentStatus>().Select(s => new HealthTrack.ViewModels.StatusCount(s.ToString(), byStatus.GetValueOrDefault(s))).ToList(),
+            WeekDayLabels,
+            perDay,
+            workouts.Sum(x => x.Count), meals.Sum(x => x.Count), measurements.Sum(x => x.Count));
+    }
+
     /// <summary>
     /// Performance of every Client currently assigned to the signed-in Trainer, deactivated ones included (REQ-FUNC-7.4, BR-03, BR-09).
     /// Empty for anyone who is not a Trainer; an Administrator never gets per-client rows (BR-08). Dates are inclusive.
@@ -223,6 +280,23 @@ public class ReportService(ApplicationDbContext context, ProgressService progres
             stats.Weeks.Select(w => new object?[] { "Week", w.WeekStart, w.ActiveUsers, w.ActiveClients, w.AverageLogsPerActiveClient, null })
                 .Concat(stats.Trainers.Select(t => new object?[] { "Trainer", t.TrainerName, null, null, null, t.AppointmentCount })));
 }
+
+/// <summary>
+/// The Administrator dashboard figures (REQ-FUNC-4.1): integers and labels only, so no individual workout, meal or
+/// measurement entry and no personal data can travel through it (BR-08, REQ-FUNC-4.2).
+/// </summary>
+public sealed record AdminOverviewDto(
+    int ActiveClients,
+    int ActiveTrainers,
+    int ActiveAdministrators,
+    int DeactivatedUsers,
+    int ActiveUsers7Days,
+    IReadOnlyList<HealthTrack.ViewModels.StatusCount> AppointmentsByStatus,
+    IReadOnlyList<string> DayLabels,
+    IReadOnlyList<int> LogsPerDay,
+    int WorkoutLogs,
+    int MealLogs,
+    int MeasurementLogs);
 
 /// <summary>One assigned Client's figures for the period (REQ-FUNC-7.4).</summary>
 public class ClientPerformanceDto
