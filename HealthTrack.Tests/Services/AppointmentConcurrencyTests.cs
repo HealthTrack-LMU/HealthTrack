@@ -49,7 +49,7 @@ public sealed class AppointmentConcurrencyTests
 
             using var check = factory.Services.CreateScope();
             var checkDb = check.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var statuses = await checkDb.Appointments.AsNoTracking().OrderBy(x => x.Id).Select(x => x.Status).ToListAsync();
+            var statuses = await checkDb.Appointments.AsNoTracking().Where(x => x.ProviderId == providerId).OrderBy(x => x.Id).Select(x => x.Status).ToListAsync();
 
             Assert.IsLessThanOrEqualTo(1, statuses.Count(s => s == AppointmentStatus.Approved), $"round {round}: both approved");
             var losers = results.Where(r => !r.Succeeded).ToList();
