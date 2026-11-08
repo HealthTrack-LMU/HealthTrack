@@ -319,6 +319,72 @@ public sealed class AppointmentUiTests
         Assert.AreEqual(AppointmentStatus.Pending, (await LoadAsync(w.F, id)).Status);
     }
 
+    // ---- Update of a Pending request ----
+
+    [TestMethod]
+    public async Task GivenPendingAndApproved_WhenTrainerOpensThePage_ThenBothHaveAnUpdateButtonAndDialog()
+    {
+        using var w = await World.CreateAsync();
+        var pending = await SeedAsync(w.F, w.Client, w.Provider, Slot(9), Slot(10), AppointmentStatus.Pending);
+        var approved = await SeedAsync(w.F, w.Client, w.Provider, Slot(14), Slot(15), AppointmentStatus.Approved);
+        using var trainer = w.AsProvider();
+
+        var html = await GetPageAsync(trainer);
+
+        foreach (var id in new[] { pending, approved })
+        {
+            StringAssert.Contains(html, $"data-dialog-open=\"update-dialog-{id}\"");
+            StringAssert.Contains(html, $"<dialog id=\"update-dialog-{id}\"");
+        }
+    }
+
+    [TestMethod]
+    public async Task GivenPendingRequest_WhenTrainerUpdatesIt_ThenItMovesStaysPendingAndClientIsNotifiedAndAudited()
+    {
+        using var w = await World.CreateAsync();
+        var id = await SeedAsync(w.F, w.Client, w.Provider, Slot(9), Slot(10), AppointmentStatus.Pending);
+        using var trainer = w.AsProvider();
+        var form = IdForm(id, "Moved to the afternoon");
+        form.Add(new("date", DateOnly.FromDateTime(Day).ToString("yyyy-MM-dd")));
+        form.Add(new("time", "14:00"));
+
+        var response = await FormHelper.PostFormAsync(trainer, Page, "/Appointments/Update", form);
+
+        Assert.AreEqual(HttpStatusCode.Redirect, response.StatusCode);
+        var saved = await LoadAsync(w.F, id);
+        Assert.AreEqual(AppointmentStatus.Pending, saved.Status);
+        Assert.AreEqual(Slot(14), saved.StartUtc);
+        Assert.AreEqual("Moved to the afternoon", saved.ProviderNote);
+        using var scope = w.F.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.IsTrue(await db.Notifications.AnyAsync(n => n.UserId == w.Client && n.RelatedId == id));
+        Assert.IsTrue(await db.AuditLogs.AnyAsync(a => a.UserId == w.Provider && a.Action == "AppointmentUpdated" && a.Detail == $"Appointment {id}"));
+    }
+
+    // Current rule: no overlap check when a Pending request is moved; the overlap is checked when it is approved.
+    [TestMethod]
+    public async Task GivenPendingMovedOntoAnApprovedSlot_WhenApproved_ThenItIsRefusedWithTheConflictBanner()
+    {
+        using var w = await World.CreateAsync();
+        await SeedAsync(w.F, w.Client, w.Provider, Slot(10), Slot(11), AppointmentStatus.Approved);
+        var id = await SeedAsync(w.F, w.Client, w.Provider, Slot(14), Slot(15), AppointmentStatus.Pending);
+        using var trainer = w.AsProvider();
+        var form = IdForm(id);
+        form.Add(new("date", DateOnly.FromDateTime(Day).ToString("yyyy-MM-dd")));
+        form.Add(new("time", "10:30"));
+
+        var moved = await FormHelper.PostFormAsync(trainer, Page, "/Appointments/Update", form);
+        Assert.AreEqual(HttpStatusCode.Redirect, moved.StatusCode);
+        Assert.AreEqual(Slot(10, 30), (await LoadAsync(w.F, id)).StartUtc);
+
+        var approve = await FormHelper.PostFormAsync(trainer, Page, "/Appointments/Approve", IdForm(id));
+
+        var html = await Follow(trainer, approve);
+        StringAssert.Contains(html, "Appointment not changed");
+        StringAssert.Contains(html, "Time conflict");
+        Assert.AreEqual(AppointmentStatus.Pending, (await LoadAsync(w.F, id)).Status);
+    }
+
     // ---- 5. Trainer page HTML ----
 
     [TestMethod]
