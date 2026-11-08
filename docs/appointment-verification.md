@@ -99,4 +99,4 @@ e. D1, D2 and D3 are team decisions that are not written in the SRS. Suggested s
    - REQ-FUNC-6.6: "An Approved appointment whose end time has passed shall remain on the provider's agenda until the provider marks it Completed."
 f. Times use the server's local time zone. The appointment lists are not paginated.
 g. There is no row version, so two simultaneous changes to the same appointment (for example a Client cancel at the same moment as a provider approve) are last-write-wins. The overlap guarantee itself is not affected.
-h. The Client, Trainer and Administrator dashboards still show sample data; they belong to Components 2 to 4, not to the Appointment System.
+h. The three dashboards now read live data, including the Client's next appointments and the Trainer's pending requests (see [dashboards-verification.md](dashboards-verification.md)). The seeded demo data holds one appointment in every status.
