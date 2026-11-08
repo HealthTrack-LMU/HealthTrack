@@ -84,6 +84,29 @@ public class LayeringGuardTests
             "TrainerController must check ownership through IAccessScopeService.");
     }
 
+    // The feedback POST only calls FeedbackService (which encrypts); the controller holds no queries and no encryption.
+    [TestMethod]
+    public void FeedbackController_TakesOnlyFeedbackService()
+    {
+        var controller = typeof(Program).Assembly.GetTypes().Single(t => t.Name == "FeedbackController");
+
+        var parameters = controller.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType).ToList();
+
+        CollectionAssert.AreEqual(new[] { typeof(FeedbackService) }, parameters);
+    }
+
+    // The Trainer's client pages read through TrainerClientService and ProgressService, never the DbContext directly.
+    [TestMethod]
+    public void TrainerController_TakesOnlyServices()
+    {
+        var controller = typeof(Program).Assembly.GetTypes().Single(t => t.Name == "TrainerController");
+
+        var parameters = controller.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType).ToList();
+
+        Assert.IsTrue(parameters.All(p => p.Namespace == "HealthTrack.Services"), string.Join(", ", parameters.Select(p => p.Name)));
+        Assert.Contains(typeof(TrainerClientService), parameters);
+    }
+
     // Appointment queries and decryption live in AppointmentService; the controller only calls it.
     [TestMethod]
     public void AppointmentsController_DoesNotTakeDbContextOrEncryption()
