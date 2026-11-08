@@ -52,6 +52,22 @@ public class LayeringGuardTests
             "AdminUsersController must take AdminUserService.");
     }
 
+    // The dashboards get their figures from DashboardService; the controller holds no queries.
+    [TestMethod]
+    public void DashboardController_DoesNotTakeDbContextOrEncryption()
+    {
+        var controller = typeof(Program).Assembly.GetTypes().Single(t => t.Name == "DashboardController");
+
+        var offenders = controller.GetConstructors().SelectMany(c => c.GetParameters())
+            .Where(p => p.ParameterType == typeof(HealthTrack.Data.ApplicationDbContext) || p.ParameterType == typeof(IEncryptionService))
+            .Select(p => $"{controller.Name} takes {p.ParameterType.Name}")
+            .ToList();
+
+        Assert.IsEmpty(offenders, string.Join("; ", offenders));
+        Assert.IsTrue(controller.GetConstructors().Any(c => c.GetParameters().Any(p => p.ParameterType == typeof(DashboardService))),
+            "DashboardController must take DashboardService.");
+    }
+
     // Appointment queries and decryption live in AppointmentService; the controller only calls it.
     [TestMethod]
     public void AppointmentsController_DoesNotTakeDbContextOrEncryption()
