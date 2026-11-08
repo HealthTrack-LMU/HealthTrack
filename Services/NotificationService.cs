@@ -266,6 +266,17 @@ namespace HealthTrack.Services
             await _context.SaveChangesAsync();
         }
 
+        // The user's newest notifications for the dashboard panel: narrow projection, Take in SQL, no tracking.
+        public async Task<IReadOnlyList<NotificationRow>> GetRecentAsync(string userId, int count = 3)
+        {
+            return await _context.Notifications.AsNoTracking()
+                .Where(n => n.UserId == userId)
+                .OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id)
+                .Take(Math.Clamp(count, 1, 50))
+                .Select(n => new NotificationRow(n.Id, n.Type, n.Message, n.IsRead, n.CreatedAt))
+                .ToListAsync();
+        }
+
         public async Task<int> UnreadCountAsync(string userId)
         {
             return await _context.Notifications
