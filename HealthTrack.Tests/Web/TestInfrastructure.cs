@@ -221,6 +221,10 @@ public sealed class HealthTrackFactory : WebApplicationFactory<Program>
                 services.AddSingleton(Clock);
             }
 
+            // Every test host seeds the demo accounts, which hashes their passwords. A low iteration count keeps the suite fast;
+            // hashes carry their own count, so verification still works. Production keeps the Identity default.
+            services.Configure<Microsoft.AspNetCore.Identity.PasswordHasherOptions>(o => o.IterationCount = 1000);
+
             services.AddControllersWithViews().AddApplicationPart(typeof(TestController).Assembly);
 
             if (_useTestAuthentication)
