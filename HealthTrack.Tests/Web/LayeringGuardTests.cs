@@ -36,6 +36,22 @@ public class LayeringGuardTests
         Assert.IsEmpty(offenders, string.Join("; ", offenders));
     }
 
+    // REQ-NF-RELY-5.2: user management queries and transactions live in AdminUserService, not in the controller.
+    [TestMethod]
+    public void AdminUsersController_DoesNotTakeDbContextOrEncryption()
+    {
+        var controller = typeof(Program).Assembly.GetTypes().Single(t => t.Name == "AdminUsersController");
+
+        var offenders = controller.GetConstructors().SelectMany(c => c.GetParameters())
+            .Where(p => p.ParameterType == typeof(HealthTrack.Data.ApplicationDbContext) || p.ParameterType == typeof(IEncryptionService))
+            .Select(p => $"{controller.Name} takes {p.ParameterType.Name}")
+            .ToList();
+
+        Assert.IsEmpty(offenders, string.Join("; ", offenders));
+        Assert.IsTrue(controller.GetConstructors().Any(c => c.GetParameters().Any(p => p.ParameterType == typeof(AdminUserService))),
+            "AdminUsersController must take AdminUserService.");
+    }
+
     // Appointment queries and decryption live in AppointmentService; the controller only calls it.
     [TestMethod]
     public void AppointmentsController_DoesNotTakeDbContextOrEncryption()
