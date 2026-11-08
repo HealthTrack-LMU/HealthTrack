@@ -298,27 +298,45 @@ public class AppointmentService(
     }
 
     // True if the provider already has an Approved appointment that overlaps start to end.
-    public async Task<bool> HasOverlapAsync(string providerId, DateTime startUtc, DateTime endUtc, int? excludeId = null) =>
-        await FindConflictAsync(providerId, startUtc, endUtc, excludeId) is not null;
+    // One EXISTS query: no row data is read.
+    public async Task<bool> HasOverlapAsync(string providerId, DateTime startUtc, DateTime endUtc, int? excludeId = null)
+    {
+        CheckRange(startUtc, endUtc);
+        return await ApprovedOverlapping(providerId, startUtc, endUtc, excludeId).AnyAsync();
+    }
 
     // The Approved appointment that overlaps start to end, or null if there is none.
     // Overlap rule (Appendix C.1): A.start < B.end and A.end > B.start, so back-to-back is allowed.
     // excludeId skips one appointment, so an appointment never conflicts with itself.
+    // Only the time range and ids are selected, so the encrypted reason is never read.
     public async Task<Appointment?> FindConflictAsync(
         string providerId, DateTime startUtc, DateTime endUtc, int? excludeId = null)
     {
-        // Refuse a bad range before touching the database.
+        CheckRange(startUtc, endUtc);
+        return await ApprovedOverlapping(providerId, startUtc, endUtc, excludeId)
+            .Select(a => new Appointment
+            {
+                Id = a.Id, ClientId = a.ClientId, ProviderId = a.ProviderId,
+                StartUtc = a.StartUtc, EndUtc = a.EndUtc, Status = a.Status
+            })
+            .FirstOrDefaultAsync();
+    }
+
+    // Refuse a bad range before touching the database.
+    private static void CheckRange(DateTime startUtc, DateTime endUtc)
+    {
         if (startUtc >= endUtc)
             throw new ArgumentException("End time must be after the start time.");
+    }
 
-        // One query. Only Approved ones block (Pending, Rejected, Cancelled, Completed are ignored).
-        return await context.Appointments.AsNoTracking().FirstOrDefaultAsync(a =>
+    // The one overlap predicate. Only Approved ones block (Pending, Rejected, Cancelled, Completed are ignored).
+    private IQueryable<Appointment> ApprovedOverlapping(string providerId, DateTime startUtc, DateTime endUtc, int? excludeId) =>
+        context.Appointments.AsNoTracking().Where(a =>
             a.ProviderId == providerId
             && a.Status == AppointmentStatus.Approved
             && (excludeId == null || a.Id != excludeId)
             && a.StartUtc < endUtc
             && a.EndUtc > startUtc);
-    }
 
     // Shared by Reject, Cancel and Complete: check the rules, set the status, keep the provider's note.
     private async Task<TransitionResult> ChangeStatusAsync(
